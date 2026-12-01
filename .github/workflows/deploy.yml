@@ -1,8 +1,12 @@
 name: Deploy
 
-# Every merge to main that touches the site deploys it to GitHub Pages, then
-# smoke-tests the live URL. Run it by hand with a tag to roll back:
-#   gh workflow run deploy.yml -f ref=v0.3.1
+# Every merge to main that touches the site deploys it to production: the
+# `github-pages` environment. scripts/setup-github.sh gives that environment a
+# required reviewer and a main-only branch policy, so the `deploy` job waits
+# for a human to approve it in the Actions UI. After it, the live URL is
+# smoke-tested. Roll back by redeploying a commit from the environment's
+# deployment history (it waits for approval too):
+#   gh workflow run deploy.yml -f ref=<good sha or tag>
 on:
   push:
     branches: [main]
@@ -12,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: "Git ref to deploy (a release tag to roll back). Empty = main."
+        description: "Commit or tag to deploy (to roll back). Empty = main."
         required: false
         default: ""
 

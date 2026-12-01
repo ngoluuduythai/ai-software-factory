@@ -1,7 +1,7 @@
 name: Bug report
 description: Something that used to work, or should work, and does not.
 title: "Fix "
-labels: ["type:bug", "status:needs-human"]
+labels: ["bug", "needs-triage"]
 body:
   - type: textarea
     id: what-happened

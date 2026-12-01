@@ -1,11 +1,11 @@
 name: Claude
 
 # Claude Code on GitHub runs the same skills as your terminal:
-#   - label an issue `claude:implement`   -> /implement-issue <n> (branch + draft PR)
-#   - mark a PR ready, or label it `claude:review` -> /pr-review <n> (posts the review)
-#   - mention @claude in an issue or PR comment     -> does what the comment asks
-# Merging stays a human decision: merge the PR on GitHub and the Deploy and
-# Release workflows take it to production.
+#   - label a ready-for-agent ticket `claude:implement` -> /feature <n> (branch, tests, PR)
+#   - open a PR ready, or label it `claude:review`    -> independent verdict (PASS/FAIL comment)
+#   - mention @claude in an issue or PR comment         -> does what the comment asks
+# Landing stays a human decision (merge on GitHub, or /shipping in a terminal),
+# and production deploys wait for approval on the `github-pages` environment.
 #
 # Needs one repository secret: CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`)
 # or ANTHROPIC_API_KEY. See docs/WORKFLOW.md.
@@ -13,7 +13,7 @@ on:
   issues:
     types: [labeled]
   pull_request:
-    types: [labeled, ready_for_review]
+    types: [opened, labeled, ready_for_review]
   issue_comment:
     types: [created]
   pull_request_review_comment:
@@ -48,10 +48,10 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           prompt: |
-            Run /implement-issue ${{ github.event.issue.number }} in this repository.
-            Follow the skill exactly: tests first, Conventional Commits via /commit,
-            push the branch and open a draft PR that says "Closes #${{ github.event.issue.number }}".
-            Then run /pr-review on that PR. Do not merge anything.
+            Run /feature ${{ github.event.issue.number }} in this repository, then /opening-a-pr,
+            then /babysit in drive mode. Follow each skill exactly: tests first, commits that pass
+            commitlint, a ready PR whose body says "Closes #${{ github.event.issue.number }}".
+            Do not merge anything.
           claude_args: >-
             --max-turns 120
             --allowedTools "Read,Edit,Write,Glob,Grep,Task,Skill,Bash(git:*),Bash(gh:*),Bash(python:*),Bash(python3:*),Bash(node:*)"
@@ -59,7 +59,8 @@ jobs:
   review:
     if: >-
       github.event_name == 'pull_request' && !github.event.pull_request.draft &&
-      (github.event.action == 'ready_for_review' || github.event.label.name == 'claude:review')
+      (github.event.action == 'opened' || github.event.action == 'ready_for_review' ||
+       github.event.label.name == 'claude:review')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -75,9 +76,12 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           prompt: |
-            Run /pr-review ${{ github.event.pull_request.number }} and then /test ${{ github.event.pull_request.number }}.
-            Post the review and the test report on the PR. Fix blocking findings on the PR branch
-            (at most 2 rework rounds). Do not merge anything.
+            You are the independent verifier from the /shipping skill (step 1) for PR
+            #${{ github.event.pull_request.number }} at head ${{ github.event.pull_request.head.sha }}.
+            You did not write this code. Run /pr-review and /test on it, then post ONE PR comment
+            whose first line is <!-- ship-verdict sha=${{ github.event.pull_request.head.sha }} -->
+            followed by **Verdict: PASS**, **Verdict: PASS+NOTES** or **Verdict: FAIL** and the
+            evidence. Do not push, fix or merge anything.
           claude_args: >-
             --max-turns 120
             --allowedTools "Read,Edit,Write,Glob,Grep,Task,Skill,Bash(git:*),Bash(gh:*),Bash(python:*),Bash(python3:*),Bash(node:*)"

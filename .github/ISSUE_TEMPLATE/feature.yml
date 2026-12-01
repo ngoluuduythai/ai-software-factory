@@ -1,13 +1,14 @@
 name: Feature request
-description: Something new the product should do. Run /grill-me first if it is still vague.
+description: Something new the product should do. Run /grill-with-docs first if it is still vague.
 title: "Add "
-labels: ["type:feature", "status:needs-human"]
+labels: ["enhancement", "needs-triage"]
 body:
   - type: markdown
     attributes:
       value: |
         Write it so that someone who never talked to you could build it without guessing.
-        A maintainer swaps `status:needs-human` for `status:ready` once the criteria are testable.
+        New issues start at `needs-triage`; `/triage` moves them to `ready-for-agent`,
+        `ready-for-human`, `needs-info` or `wontfix`.
   - type: textarea
     id: problem
     attributes:
