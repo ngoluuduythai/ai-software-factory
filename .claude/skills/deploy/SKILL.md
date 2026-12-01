@@ -1,63 +1,45 @@
 ---
 name: deploy
-description: Merge a reviewed, green PR and deploy it - squash-merge with a Conventional Commit title, watch the GitHub Pages deploy workflow, smoke-test the live site, tag a semver release with generated notes, and roll back if production breaks. Use when the user says "deploy", "merge and deploy", "release", "/deploy", or as the last step of /ship.
+description: Take merged code to production through the github-pages GitHub Actions environment - watch the Deploy run, hand the approval to a human reviewer, smoke-test the live site, confirm the release, close the loop on the ticket, and roll back from the environment's deployment history when production breaks. Use after /shipping, or when the user says "deploy", "is it live", "roll back".
 ---
 
 # Deploy
 
-Merging to `main` deploys to production (GitHub Pages, via
-`.github/workflows/deploy.yml`). Treat it as an outward-facing action.
+Production is the `github-pages` **GitHub Actions environment**. Every deploy
+from `.github/workflows/deploy.yml` is a deployment in that environment, and
+`scripts/setup-github.sh` configures it so that:
 
-## 1. Preconditions — all must hold
+- only `main` may deploy to it (deployment branch policy);
+- every deploy **waits for a required reviewer** to approve it;
+- its history (`gh api repos/{owner}/{repo}/deployments?environment=github-pages`)
+  says exactly which commit is live, which is what rollback uses.
 
-```bash
-gh pr view <pr> --json state,isDraft,mergeable,labels,title,body,headRefOid
-gh pr checks <pr>
-```
+You never approve a deployment. The environment gate is the human's; that is
+the point of it.
 
-- PR is open, not a draft, `mergeable` is `MERGEABLE`.
-- Every required check is green.
-- The latest `/pr-review` round is PASS and the `/test` report is PASS for
-  the current head commit (look at the PR comments; if a commit landed after
-  them, run them again).
-- No `status:needs-human` label.
-- **`risk:escalation`** on the PR: only a human's explicit "yes" in this
-  conversation merges it — `--auto` does not cover it.
-
-If anything fails, stop and say which precondition failed.
-
-## 2. Confirm
-
-Show the user: the PR title and link, the review verdicts, the test report,
-the CI status, and what will deploy. Wait for "yes", unless the user already
-pre-approved the merge (`/ship --auto`, "auto-deploy") in this conversation.
-
-## 3. Merge
+## 1. Find the run
 
 ```bash
-python3 scripts/gh_flow.py lint-title "<title>"
-gh pr merge <pr> --squash --delete-branch \
-  --subject "<title> (#<pr>)" --body "Closes #<issue>"
+gh run list --workflow deploy.yml --branch main --limit 3 \
+  --json databaseId,headSha,status,conclusion,createdAt
 ```
 
-Squash keeps `main` one Conventional Commit per PR, which the changelog and
-the version bump rely on. If GitHub refuses (branch protection, conflicts),
-do not force anything: update the branch (`gh pr update-branch <pr>`), wait
-for CI, and try again.
+Pick the run for the merge commit (`headSha`). A merge that did not touch
+`demo-site/` does not deploy; skip to step 5.
 
-## 4. Watch the deploy
+## 2. Hand over the approval
 
-```bash
-RUN=$(gh run list --workflow deploy.yml --branch main --limit 1 --json databaseId -q '.[0].databaseId')
-gh run watch "$RUN" --exit-status
-```
+When the run shows `waiting`, tell the user exactly this and wait:
 
-The workflow validates the site, publishes `demo-site/` to Pages, then
-smoke-tests the live URL itself. If the run only shows up after a few
-seconds, list again. A change that does not touch `demo-site/` does not
-deploy; skip to step 6.
+> Production deploy of `<short sha>` (`<PR title>`) is waiting for your
+> approval: `<run url>` → **Review deployments** → `github-pages` → Approve.
 
-## 5. Verify production yourself
+Then watch it: `gh run watch <run-id> --exit-status`. If the reviewer
+rejects it, report that and stop: nothing is live, nothing to roll back.
+
+## 3. Verify production
+
+The workflow's `smoke` job already tested the live URL. Check it yourself too:
 
 ```bash
 URL=$(gh api repos/{owner}/{repo}/pages -q .html_url)
@@ -67,47 +49,53 @@ python3 scripts/smoke_test.py "$URL" --retries 6 --delay 10 [--expect-404-page]
 Then open the changed page at the live URL in a browser and check the
 acceptance criteria that are visible there.
 
-## 6. Release
-
-`.github/workflows/release.yml` tags the release on every push to `main`:
-it bumps the semver from the Conventional Commits since the last `v*` tag
-and writes the notes. Check it:
+## 4. The deployment record
 
 ```bash
-gh run watch "$(gh run list --workflow release.yml --branch main --limit 1 --json databaseId -q '.[0].databaseId')" --exit-status
-gh release view --json tagName,url
+gh api "repos/{owner}/{repo}/deployments?environment=github-pages&per_page=1" \
+  -q '.[0] | {sha, created_at, id}'
+```
+
+The newest deployment's `sha` must be the merge commit.
+
+## 5. Release
+
+`.github/workflows/release.yml` tags a semver release from the Conventional
+Commits since the last `v*` tag on every push to `main`:
+
+```bash
+gh release view --json tagName,url,publishedAt
 ```
 
 Only `feat`, `fix`, `perf`, `revert` and breaking changes make a release; a
-docs- or chore-only merge makes none, and that is expected. If the repo has
-no release workflow, do the same by hand:
+docs- or chore-only merge makes none.
+
+## 6. Close the loop
+
+The ticket closed itself through `Closes #<n>`; check it did, remove
+`in-progress`, and comment where it is live:
 
 ```bash
-git fetch origin main --tags
-VERSION=$(python3 scripts/gh_flow.py bump --to origin/main)        # exit 3: nothing releasable
-python3 scripts/gh_flow.py changelog --to origin/main --version "$VERSION" > .ship/release-notes.md
-gh release create "$VERSION" --target main --title "$VERSION" --notes-file .ship/release-notes.md
+gh issue edit <n> --remove-label in-progress
+gh issue comment <n> --body "Live at <url> in <version> (deployment of <short sha>)."
 ```
 
-## 7. Close the loop
+## Rollback — when the live check fails
 
-```bash
-gh issue edit <issue> --add-label status:deployed --remove-label status:in-review
-gh issue comment <issue> --body "Deployed in <version> (<release url>), live at <url>."
-```
+1. **Restore production first.** Find the last deployment before the bad one
+   whose run succeeded, and redeploy its commit (the run itself runs on
+   `main`, so the branch policy allows it; it still waits for approval):
+   ```bash
+   gh api "repos/{owner}/{repo}/deployments?environment=github-pages&per_page=10" -q '.[] | {id, sha, created_at}'
+   gh workflow run deploy.yml -f ref=<good sha>
+   ```
+   Ask the reviewer to approve it, watch it, smoke-test the live site.
+2. **Then fix `main`.** Open a revert PR for the squash commit (`git revert
+   <sha>` on a `revert/<pr>` branch, title `revert: <original subject>`) and
+   take it through `/opening-a-pr`, `/babysit` and `/shipping`.
+3. Reopen the ticket, label it `ready-for-human`, and report what broke,
+   which deployment you rolled back to, and the revert PR.
 
-The issue closes itself through `Closes #<issue>`; check that it did.
-
-## Rollback — when the live smoke test or a live check fails
-
-1. **Restore production first.** Redeploy the last good release:
-   `gh workflow run deploy.yml -f ref=<previous tag>`, watch it, and smoke-test.
-2. **Then fix `main`.** Open a revert PR for the squash commit
-   (`git revert <sha>` on a `revert/<pr>` branch,
-   `revert: <original subject>`), and take it through `/pr-review`, `/test`
-   and this skill.
-3. Label the issue `status:needs-human`, reopen it, and report what broke,
-   what you rolled back to, and the revert PR.
-
-Never force-push `main`, never delete tags or releases to "undo", and never
-disable a check to get a deploy through.
+Never force-push `main`, never delete tags, releases or deployments to
+"undo", and never edit the environment's protection rules to get a deploy
+through.
