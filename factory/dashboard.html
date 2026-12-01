@@ -5,142 +5,257 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Software Factory — Board</title>
 <style>
-  :root { --ink: #e6e6e6; --dim: #9a9a9a; --card: #1c1c22; --line: #33333c;
-          --pink: #ff8fb3; --pink-bg: #3a1f2a; --green: #7ddc8f; --amber: #ffcf6e; }
+  :root {
+    --bg: #111114; --panel: #17171b; --card: #1c1c22; --line: #33333c; --line-hi: #55555f;
+    --ink: #e6e6e6; --dim: #9a9a9a; --code: #0c0c0f;
+    --pink: #ff8fb3; --pink-bg: #3a1f2a; --green: #7ddc8f; --amber: #ffcf6e;
+    --red: #ff7b72; --red-bg: #3a1c1c; --blue: #8ab4ff;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f6f6f8; --panel: #ffffff; --card: #ffffff; --line: #dcdce2; --line-hi: #a9a9b3;
+      --ink: #1d1d22; --dim: #62626b; --code: #f1f1f4;
+      --pink: #c2185b; --pink-bg: #fde7ef; --green: #1b7f37; --amber: #9a6700;
+      --red: #c62828; --red-bg: #fdecea; --blue: #1f5fbf;
+    }
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #111114; color: var(--ink);
+  body { margin: 0; background: var(--bg); color: var(--ink);
          font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-  header { padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  header { padding: 16px 20px; border-bottom: 1px solid var(--line);
+           display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: baseline; }
   header h1 { margin: 0; font-size: 20px; }
-  header p { margin: 4px 0 0; color: var(--dim); font-size: 13px; }
-  header code { color: var(--ink); }
-  main { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; padding: 16px 20px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--dim); }
+  .stats b { color: var(--ink); }
+  .stats .attn b { color: var(--pink); }
+  .live { margin-left: auto; font-size: 12px; color: var(--dim); }
+  .live label { cursor: pointer; }
+  main { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px;
+         padding: 16px 20px; }
   .col h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
-            color: var(--dim); margin: 0 0 8px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+            color: var(--dim); margin: 0 0 8px; display: flex; justify-content: space-between; }
+  .card { display: block; width: 100%; text-align: left; font: inherit; color: inherit;
+          background: var(--card); border: 1px solid var(--line); border-radius: 8px;
           padding: 10px 12px; margin-bottom: 8px; cursor: pointer; }
-  .card:hover { border-color: #55555f; }
-  .card .title { font-size: 14px; font-weight: 600; }
-  .card .meta { font-size: 12px; color: var(--dim); margin-top: 4px; }
+  .card:hover, .card:focus-visible { border-color: var(--line-hi); outline: none; }
+  .card .title { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .card .meta { font-size: 12px; color: var(--dim); margin-top: 4px; overflow-wrap: anywhere; }
   .card.needs-human { background: var(--pink-bg); border-color: var(--pink); }
   .card.needs-human .title { color: var(--pink); }
-  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-  .chip { font-size: 11px; border: 1px solid var(--line); border-radius: 999px;
-          padding: 2px 8px; color: var(--dim); }
-  .chip.pass { color: var(--green); border-color: var(--green); }
-  .chip.changes { color: var(--amber); border-color: var(--amber); }
-  .cmd { font-size: 12px; color: var(--pink); margin-top: 8px; }
-  .cmd code { background: #111114; padding: 1px 5px; border-radius: 4px; }
-  #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100%);
-            background: #17171b; border-left: 1px solid var(--line); padding: 20px;
-            overflow-y: auto; display: none; }
-  #drawer.open { display: block; }
-  #drawer h2 { margin-top: 0; font-size: 18px; }
-  #drawer h3 { font-size: 14px; color: var(--dim); margin: 20px 0 6px; }
-  #drawer pre { white-space: pre-wrap; word-wrap: break-word; background: #111114;
-                border: 1px solid var(--line); border-radius: 8px; padding: 12px;
-                font-size: 13px; line-height: 1.5; }
-  #drawer button { background: none; border: 1px solid var(--line); color: var(--ink);
-                   border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  .card.failed { background: var(--red-bg); border-color: var(--red); }
+  .card.failed .title { color: var(--red); }
+  .card.active { border-color: var(--blue); }
+  .badge { font-size: 10px; text-transform: uppercase; letter-spacing: .06em;
+           border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--dim); }
+  .rounds { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+  .round { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--dim); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--line-hi); }
+  .dot.pass { background: var(--green); border-color: var(--green); }
+  .dot.changes { background: var(--amber); border-color: var(--amber); }
+  .dot.validation { background: var(--red); border-color: var(--red); }
+  .cmd { font-size: 11px; color: var(--pink); margin-top: 8px; overflow-wrap: anywhere; }
   .empty { color: var(--dim); font-size: 13px; }
-  @media (max-width: 900px) {
-    main { grid-template-columns: 1fr 1fr; }
-  }
-  @media (max-width: 560px) {
-    main { grid-template-columns: 1fr; }
-  }
+  footer { padding: 0 20px 20px; font-size: 12px; color: var(--dim); }
+  footer code, .hint code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
+  #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 100%);
+            background: var(--panel); border-left: 1px solid var(--line); padding: 20px;
+            overflow-y: auto; display: none; box-shadow: -8px 0 24px rgba(0,0,0,.25); }
+  #drawer.open { display: block; }
+  #drawer .top { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
+  #drawer h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+  #drawer h3 { font-size: 13px; color: var(--dim); margin: 20px 0 6px;
+               text-transform: uppercase; letter-spacing: .06em; }
+  #drawer button.close { background: none; border: 1px solid var(--line); color: var(--ink);
+                         border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  #drawer pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--code);
+                border: 1px solid var(--line); border-radius: 8px; padding: 12px;
+                font-size: 13px; line-height: 1.5; margin: 0; }
+  #drawer details { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; }
+  #drawer summary { cursor: pointer; padding: 8px 12px; font-size: 13px; font-family: ui-monospace, monospace; }
+  #drawer details pre { border: 0; border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; }
+  .timeline { list-style: none; padding: 0; margin: 0; font-size: 13px; }
+  .timeline li { padding: 3px 0; display: grid; grid-template-columns: 64px 96px 1fr; gap: 8px; }
+  .timeline .t { color: var(--dim); font-variant-numeric: tabular-nums; }
+  .kv { font-size: 13px; display: grid; grid-template-columns: 110px 1fr; gap: 4px 8px; }
+  .kv dt { color: var(--dim); }
+  .kv dd { margin: 0; overflow-wrap: anywhere; }
+  .error { color: var(--red); }
+  @media (max-width: 1200px) { main { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (max-width: 760px) { main { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 16px; } }
+  @media (max-width: 480px) { main { grid-template-columns: 1fr; } header { padding: 16px; } }
 </style>
 </head>
 <body>
 <header>
   <h1>Software Factory</h1>
-  <p>One self-contained page. Serve this folder with
-    <code>python3 -m http.server</code> and open
-    <code>localhost:8000/dashboard.html</code>. State lives in
-    <code>board.json</code>; job files live under <code>jobs/&lt;id&gt;/</code>.</p>
+  <div class="stats" id="stats"></div>
+  <div class="live">
+    <label><input type="checkbox" id="auto" checked> auto-refresh</label>
+    &middot; <label><input type="checkbox" id="show-dropped"> show dropped</label>
+    &middot; <span id="updated">loading…</span>
+  </div>
 </header>
-<main id="board"></main>
-<aside id="drawer">
-  <button id="close">Close</button>
-  <h2 id="drawer-title"></h2>
+<main id="board" aria-live="polite"></main>
+<footer>
+  Serve with <code>python3 scripts/factory.py serve</code>. State lives in
+  <code>factory/board.json</code>; job files live under <code>factory/jobs/&lt;id&gt;/</code>.
+  Dots per round: <span style="color:var(--green)">pass</span>,
+  <span style="color:var(--amber)">changes required</span>,
+  <span style="color:var(--red)">validation failed</span>.
+</footer>
+<aside id="drawer" role="dialog" aria-modal="false" aria-labelledby="drawer-title">
+  <div class="top">
+    <h2 id="drawer-title"></h2>
+    <button class="close" id="close" type="button">Close</button>
+  </div>
   <div id="drawer-body"></div>
 </aside>
 <script>
-const PHASES = ["spec", "build", "review", "approve", "merged", "needs-human"];
-const LABELS = { spec: "Spec", build: "Build", review: "Review",
-                 approve: "Approve", merged: "Merged", "needs-human": "Needs human" };
+const COLUMNS = [
+  { id: "spec", label: "Spec", phases: ["spec"] },
+  { id: "build", label: "Build", phases: ["build"] },
+  { id: "review", label: "Review", phases: ["review"] },
+  { id: "approve", label: "Approve", phases: ["approve", "ready"] },
+  { id: "needs-human", label: "Needs human", phases: ["needs-human"] },
+  { id: "failed", label: "Failed", phases: ["failed"] },
+  { id: "merged", label: "Merged", phases: ["merged", "dropped"] },
+];
+const ACTIVE = ["spec", "build", "review", "approve", "ready"];
+let lastStamp = null;
+let openJobId = null;
+let jobsById = {};
 
-async function loadBoard() {
-  const res = await fetch("board.json");
-  if (!res.ok) throw new Error("board.json not found. Run the factory once, or copy board.example.json to board.json.");
-  return res.json();
+function esc(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
-function esc(s) {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function ago(iso) {
+  if (!iso) return "";
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return `${Math.round(s)}s ago`;
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+  return `${Math.round(s / 86400)}d ago`;
+}
+
+function dotClass(review) {
+  if (review.reviewer === "validation") return "validation";
+  return review.verdict === "PASS" ? "pass" : "changes";
 }
 
 function cardHtml(job) {
-  const rounds = (job.rounds || []).map((r, i) => {
-    const chips = (r.reviews || []).map(v =>
-      `<span class="chip ${v.verdict === "PASS" ? "pass" : "changes"}">${esc(v.reviewer)}: ${esc(v.verdict)}</span>`).join("");
-    return `<div class="chips"><span class="chip">round ${i + 1}</span>${chips}</div>`;
+  const rounds = (job.rounds || []).map(r => {
+    const dots = (r.reviews || []).map(v =>
+      `<span class="dot ${dotClass(v)}" title="${esc(v.reviewer)}: ${esc(v.verdict)}${v.notes ? " — " + esc(v.notes) : ""}"></span>`).join("");
+    return `<div class="round">r${esc(r.round)} ${dots}</div>`;
   }).join("");
-  const cmd = job.phase === "needs-human"
-    ? `<div class="cmd"><code>/factory approve ${esc(job.id)}</code> &nbsp; <code>/factory rework ${esc(job.id)} &lt;note&gt;</code></div>` : "";
-  return `<article class="card ${job.phase === "needs-human" ? "needs-human" : ""}" data-id="${esc(job.id)}">
+  const cmd = job.phase === "needs-human" || job.phase === "failed"
+    ? `<div class="cmd">approve / rework ${esc(job.id.split("-")[0])}</div>` : "";
+  const cls = ACTIVE.includes(job.phase) ? "active" : job.phase;
+  return `<button type="button" class="card ${esc(cls)}" data-id="${esc(job.id)}">
     <div class="title">${esc(job.title)}</div>
-    <div class="meta">${esc(job.id)} &middot; ${esc(job.branch || "")}</div>
-    ${rounds}${cmd}
-  </article>`;
+    <div class="meta">${esc(job.id.split("-")[0])} &middot; <span class="badge">${esc(job.mode || "live")}</span>
+      ${job.phase === "dropped" ? '<span class="badge">dropped</span>' : ""} &middot; ${esc(ago(job.updated))}</div>
+    ${rounds ? `<div class="rounds">${rounds}</div>` : ""}${cmd}
+  </button>`;
 }
 
-async function openDrawer(job) {
-  document.getElementById("drawer-title").textContent = job.title + " — " + job.id;
-  const body = document.getElementById("drawer-body");
-  body.innerHTML = "<p class='empty'>Loading job files…</p>";
-  document.getElementById("drawer").classList.add("open");
-  const files = ["spec.md", "build.md", "decision.md"];
-  (job.rounds || []).forEach((r, i) => {
-    (r.reviews || []).forEach(v => files.push(`round-${i + 1}/review-${v.reviewer}.md`));
-  });
-  let html = "";
-  for (const f of files) {
-    try {
-      const res = await fetch(`jobs/${job.id}/${f}`);
-      if (!res.ok) continue;
-      html += `<h3>${esc(f)}</h3><pre>${esc(await res.text())}</pre>`;
-    } catch (e) { /* file not present yet */ }
-  }
-  body.innerHTML = html || "<p class='empty'>No job files yet.</p>";
-}
-
-async function main() {
+function render(board) {
+  const showDropped = document.getElementById("show-dropped").checked;
+  const jobs = (board.jobs || []).filter(j => showDropped || j.phase !== "dropped");
+  jobsById = Object.fromEntries((board.jobs || []).map(j => [j.id, j]));
+  const count = phases => (board.jobs || []).filter(j => phases.includes(j.phase)).length;
+  document.getElementById("stats").innerHTML = [
+    `<span><b>${count(ACTIVE)}</b> running</span>`,
+    `<span class="attn"><b>${count(["needs-human", "failed"])}</b> waiting on you</span>`,
+    `<span><b>${count(["merged"])}</b> merged</span>`,
+    `<span><b>${(board.jobs || []).length}</b> total</span>`,
+  ].join("");
   const boardEl = document.getElementById("board");
-  let board;
-  try {
-    board = await loadBoard();
-  } catch (e) {
-    boardEl.innerHTML = `<p class="empty">${esc(e.message)}</p>`;
-    return;
-  }
-  const jobs = board.jobs || [];
-  boardEl.innerHTML = PHASES.map(p => {
-    const inPhase = jobs.filter(j => j.phase === p);
-    const cards = inPhase.map(cardHtml).join("") || `<p class="empty">Nothing here.</p>`;
-    return `<section class="col"><h2>${LABELS[p]}</h2>${cards}</section>`;
+  boardEl.innerHTML = COLUMNS.map(col => {
+    const inCol = jobs.filter(j => col.phases.includes(j.phase))
+      .sort((a, b) => (b.updated || "").localeCompare(a.updated || ""));
+    const cards = inCol.map(cardHtml).join("") || `<p class="empty">Nothing here.</p>`;
+    return `<section class="col"><h2><span>${col.label}</span><span>${inCol.length}</span></h2>${cards}</section>`;
   }).join("");
-  boardEl.querySelectorAll(".card").forEach(el => {
-    el.addEventListener("click", () => {
-      const job = jobs.find(j => j.id === el.dataset.id);
-      if (job) openDrawer(job);
-    });
-  });
+  boardEl.querySelectorAll(".card").forEach(el =>
+    el.addEventListener("click", () => openDrawer(el.dataset.id)));
+  document.getElementById("updated").textContent = "updated " + ago(board.updated);
+  if (openJobId && jobsById[openJobId]) openDrawer(openJobId, true);
 }
 
-document.getElementById("close").addEventListener("click", () =>
-  document.getElementById("drawer").classList.remove("open"));
-main();
+async function refresh() {
+  try {
+    const res = await fetch("board.json", { cache: "no-store" });
+    if (!res.ok) throw new Error("No board.json yet. Run a job first: python3 scripts/factory.py new --dry-run \"Add a 404 page\"");
+    const board = await res.json();
+    const stamp = JSON.stringify([board.updated, (board.jobs || []).length]);
+    if (stamp !== lastStamp) { lastStamp = stamp; render(board); }
+    else document.getElementById("updated").textContent = "updated " + ago(board.updated);
+  } catch (e) {
+    document.getElementById("board").innerHTML = `<p class="empty">${esc(e.message)}</p>`;
+    document.getElementById("updated").textContent = "";
+  }
+}
+
+async function openDrawer(id, keepOpenSections) {
+  const job = jobsById[id];
+  if (!job) return;
+  const drawer = document.getElementById("drawer");
+  const wasOpen = new Set([...drawer.querySelectorAll("details[open]")].map(d => d.dataset.file));
+  openJobId = id;
+  document.getElementById("drawer-title").textContent = job.title;
+  const body = document.getElementById("drawer-body");
+  const timeline = (job.history || []).map(h =>
+    `<li><span class="t">${esc(new Date(h.at).toLocaleTimeString([], { hour12: false }))}</span><span>${esc(h.phase)}</span><span>${esc(h.note || "")}</span></li>`).join("");
+  let html = `<dl class="kv">
+      <dt>Job</dt><dd>${esc(job.id)}</dd>
+      <dt>Phase</dt><dd>${esc(job.phase)}${job.decision ? " &middot; " + esc(job.decision) : ""}</dd>
+      <dt>Mode</dt><dd>${esc(job.mode || "live")}</dd>
+      <dt>Branch</dt><dd>${esc(job.branch)}</dd>
+      <dt>Changed</dt><dd>${esc((job.changedFiles || []).join(", ") || "—")}</dd>
+      ${(job.escalationHits || []).length ? `<dt>Escalates on</dt><dd>${esc(job.escalationHits.join(", "))}</dd>` : ""}
+      ${job.error ? `<dt>Error</dt><dd class="error">${esc(job.error)}</dd>` : ""}
+      ${job.mergeError ? `<dt>Merge</dt><dd class="error">${esc(job.mergeError)}</dd>` : ""}
+    </dl>`;
+  if (job.phase === "needs-human" || job.phase === "failed") {
+    html += `<h3>Your move</h3><p class="hint"><code>python3 scripts/factory.py approve ${esc(job.id)}</code><br><br>
+      <code>python3 scripts/factory.py rework ${esc(job.id)} "note"</code><br><br>
+      <code>python3 scripts/factory.py drop ${esc(job.id)}</code></p>`;
+  }
+  html += `<h3>Timeline</h3><ul class="timeline">${timeline}</ul><h3>Files</h3><div id="files"><p class="empty">Loading…</p></div>`;
+  body.innerHTML = html;
+  drawer.classList.add("open");
+  if (!keepOpenSections) document.getElementById("close").focus();
+
+  const files = job.files && job.files.length ? job.files
+    : ["spec.md", "build.md", "decision.md"];
+  const order = f => (f === "spec.md" ? 0 : f === "build.md" ? 1 : f === "decision.md" ? 9 : 5);
+  const sorted = [...files].sort((a, b) => order(a) - order(b) || a.localeCompare(b));
+  const parts = await Promise.all(sorted.map(async f => {
+    try {
+      const res = await fetch(`jobs/${encodeURIComponent(job.id)}/${f.split("/").map(encodeURIComponent).join("/")}`, { cache: "no-store" });
+      if (!res.ok) return "";
+      const isOpen = keepOpenSections ? wasOpen.has(f) : f === "decision.md";
+      return `<details data-file="${esc(f)}" ${isOpen ? "open" : ""}><summary>${esc(f)}</summary><pre>${esc(await res.text())}</pre></details>`;
+    } catch (e) { return ""; }
+  }));
+  if (openJobId !== id) return;
+  const filesEl = document.getElementById("files");
+  if (filesEl) filesEl.innerHTML = parts.join("") || "<p class='empty'>No job files yet.</p>";
+}
+
+function closeDrawer() {
+  openJobId = null;
+  document.getElementById("drawer").classList.remove("open");
+}
+
+document.getElementById("close").addEventListener("click", closeDrawer);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+document.getElementById("show-dropped").addEventListener("change", () => { lastStamp = null; refresh(); });
+setInterval(() => { if (document.getElementById("auto").checked) refresh(); }, 3000);
+refresh();
 </script>
 </body>
 </html>

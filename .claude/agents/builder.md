@@ -21,6 +21,9 @@ You build one feature, completely, from its spec.
 - Implement the full feature in the worktree.
 - Validate with the repo's validation command (see the skill) and fix what
   it reports. Never declare a feature done with a failing validation.
+  The orchestrator re-runs the same commands after you (the validation
+  gate); a failing gate sends the job straight back to you, before any
+  reviewer runs.
 - Write `factory/jobs/<job-id>/build.md` with exactly these sections:
 
 1. **Summary** — what was built, in two or three sentences.
@@ -31,7 +34,9 @@ You build one feature, completely, from its spec.
    deliberate trade-offs.
 
 - Commit your work on the job branch with a short one-line message and no
-  AI attribution.
+  AI attribution. (Anything you leave uncommitted is committed for you.)
+- The orchestrator tells you the exact path for `build.md`; write it there,
+  not inside the worktree.
 
 ## Rules
 

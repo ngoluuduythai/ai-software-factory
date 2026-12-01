@@ -2,9 +2,17 @@
 // - Lesson text is public when publicContent is true, hidden otherwise.
 // - Videos, slides, and attachments stay behind purchase, always.
 async function main() {
-  const res = await fetch("content.json");
-  const data = await res.json();
   const section = document.getElementById("lessons");
+  let data;
+  try {
+    const res = await fetch("content.json");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    data = await res.json();
+  } catch (err) {
+    section.textContent = "Could not load the lessons. Serve this folder over HTTP " +
+      "(python3 -m http.server) and reload.";
+    return;
+  }
   section.innerHTML = "";
   for (const lesson of data.course.lessons) {
     const article = document.createElement("article");
@@ -35,6 +43,8 @@ async function main() {
     article.appendChild(video);
     section.appendChild(article);
   }
+  // Features added by factory jobs hook in after the lessons exist.
+  document.dispatchEvent(new Event("lessons-rendered"));
 }
 
 document.addEventListener("DOMContentLoaded", main);

@@ -37,5 +37,10 @@ Write `factory/jobs/<job-id>/decision.md` with:
 - `MERGE` means the change is safe to land without a human in the loop.
   When in doubt, escalate: a false escalation costs minutes, a bad merge
   costs more.
+- Write exactly one `DECISION:` line. A missing line counts as `ESCALATE`.
+- The orchestrator also checks the escalation list itself and overrides a
+  `MERGE` to `ESCALATE` when the request, a changed path, or a
+  `Business decision:` flag in the spec matches it. Do not rely on that:
+  apply the rules above yourself.
 - You never merge anything yourself. The orchestrator merges on `MERGE`,
   and a human merges on `ESCALATE` with `/factory approve <job-id>`.
