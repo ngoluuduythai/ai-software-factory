@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-time (idempotent) GitHub setup for the /ship delivery workflow.
 #
-#   scripts/setup-github.sh             labels, merge settings, Pages, local commit hook
+#   scripts/setup-github.sh             labels, merge settings, Pages, production environment, hook
 #   scripts/setup-github.sh --protect   also protect main: PRs only, CI must pass
 #   scripts/setup-github.sh --dry-run   print what would change, change nothing
 #
@@ -27,24 +27,24 @@ cd "$(git rev-parse --show-toplevel)"
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 echo "Setting up $REPO"
 
-# --- Labels: GitHub is the workflow's state machine --------------------------
+# --- Labels: one state machine from triage to production -------------------
+# (docs/agents/triage-labels.md; `bug` and `enhancement` are GitHub defaults)
 while IFS='|' read -r name color description; do
   [ -z "$name" ] && continue
   run gh label create "$name" --color "$color" --description "$description" --force >/dev/null
   echo "  label $name"
 done <<'LABELS'
-type:feature|1d76db|New behaviour
-type:bug|d73a4a|Something is broken
-type:chore|cfd3d7|Maintenance
-type:docs|0075ca|Documentation only
-status:ready|0e8a16|Clarified, acceptance criteria agreed: can be implemented
-status:in-progress|fbca04|Being implemented on a branch
-status:in-review|5319e7|PR open and under review/test
-status:needs-human|e99695|Blocked on a human decision
-status:deployed|0e8a16|Merged and live
-risk:escalation|b60205|Touches the escalation list: a human must approve the merge
-claude:implement|7057ff|Ask Claude (GitHub Action) to implement this issue
-claude:review|7057ff|Ask Claude (GitHub Action) to review this PR
+bug|d73a4a|Something is broken
+enhancement|a2eeef|New feature or improvement
+needs-triage|fbca04|Maintainer needs to evaluate this issue
+needs-info|d4c5f9|Waiting on the reporter for more information
+ready-for-agent|0e8a16|Fully specified, ready for an AFK agent
+ready-for-human|1d76db|Needs human implementation
+wontfix|ffffff|Will not be actioned
+in-progress|5319e7|Claimed: someone is building it
+risk:escalation|b60205|Touches the escalation list: a human must approve landing it
+claude:implement|7057ff|Ask Claude (GitHub Action) to build this ticket
+claude:review|7057ff|Ask Claude (GitHub Action) for an independent verdict on this PR
 LABELS
 
 # --- Merge settings: squash only, PR title becomes the commit ----------------
@@ -63,7 +63,30 @@ else
 fi
 echo "  pages: built by GitHub Actions"
 
-# --- Branch protection (opt-in) ----------------------------------------------
+# --- Production environment: deploys wait for a human -------------------------
+# deploy.yml deploys through the `github-pages` environment. Required reviewers
+# pause every production deploy until someone approves it in the Actions UI;
+# only `main` may deploy. (Required reviewers need a public repo or a paid plan.)
+ME=$(gh api user -q .id)
+envfile=$(mktemp)
+cat > "$envfile" <<JSON
+{
+  "wait_timer": 0,
+  "prevent_self_review": false,
+  "reviewers": [{"type": "User", "id": $ME}],
+  "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}
+}
+JSON
+if run gh api -X PUT "repos/$REPO/environments/github-pages" --input "$envfile" >/dev/null; then
+  run gh api -X POST "repos/$REPO/environments/github-pages/deployment-branch-policies" \
+    -f name=main -f type=branch >/dev/null 2>&1 || true   # already there is fine
+  echo "  environment github-pages: approval by you, main only"
+else
+  echo "  ! could not protect the github-pages environment (required reviewers need a public repo"
+  echo "    or a paid plan): set it in Settings → Environments → github-pages"
+fi
+rm -f "$envfile"
+
 if [ "$PROTECT" = 1 ]; then
   protection=$(mktemp)
   cat > "$protection" <<'JSON'
@@ -83,7 +106,7 @@ fi
 
 # --- Local commit hook ---------------------------------------------------------
 run git config core.hooksPath .githooks
-echo "  git hook: commit-msg lints Conventional Commits"
+echo "  git hook: commit-msg runs commitlint"
 
 # --- Secrets for the Claude GitHub Action (never set by this script) ----------
 if ! gh secret list 2>/dev/null | grep -qE '^(CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY)\b'; then
