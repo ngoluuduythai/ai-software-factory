@@ -1,113 +1,132 @@
 # Delivery workflow: requirement → production on GitHub
 
-The factory (`/factory`) builds features locally and merges them into your
-checkout. This workflow does the same job **through GitHub**: every
-requirement becomes an issue, every change a reviewed pull request, every
-merge a deploy and a release. Each step is a Claude Code skill in
-`.claude/skills/`, and `/ship` runs them all in order.
+`/ship` takes a requirement to production through GitHub. It combines three
+sources, each used for the part it is strongest at:
+
+| Phase | From | Skills |
+|---|---|---|
+| **Define** | [Matt Pocock's skills](https://github.com/mattpocock/skills) (vendored verbatim) | `grill-with-docs` (`grilling` + `domain-modeling`), `to-spec`, `to-tickets`, `triage`, `tdd` |
+| **Build and land** | [pstack](https://github.com/backnotprop/pstack) playbooks (ported to Claude Code + `gh`) | `feature`, `opening-a-pr`, `babysit`, `shipping` |
+| **Glue and production** | this repo | `ship`, `commit` (commitlint), `pr-review`, `test`, `deploy` (GitHub Actions environment) |
+
+What came from where, and what was changed, is in
+[`.claude/skills/_upstream/README.md`](../.claude/skills/_upstream/README.md).
 
 ```mermaid
 flowchart TD
-    R([Requirement]) --> G["/grill-me<br/>one question at a time,<br/>recommended answer each"]
-    G --> B{{"Brief confirmed?<br/>(gate)"}}
-    B -- no --> G
-    B -- yes --> I["/create-issue<br/>acceptance criteria, labels,<br/>vertical slices"]
-    I --> M["/implement-issue<br/>branch, tests first, code,<br/>validate, draft PR"]
-    M -. every commit .-> C["/commit<br/>Conventional Commits,<br/>lint + hook"]
-    M --> V["/pr-review<br/>security · code · ux · ui<br/>in parallel"]
-    V -- "blocking (≤ 2 rework rounds)" --> M
-    V -- pass --> T["/test<br/>pytest · validator · smoke ·<br/>browser · CI · criteria→evidence"]
-    T -- fail --> M
-    T -- pass --> D{{"Merge?<br/>(gate, or --auto)"}}
-    D -- yes --> P["/deploy<br/>squash-merge"]
-    P --> W["deploy.yml<br/>Pages + live smoke test"]
-    P --> L["release.yml<br/>semver tag + notes"]
-    W -- smoke fails --> RB["rollback:<br/>redeploy last tag,<br/>revert PR"]
-    V -. "3rd round still blocking" .-> H([status:needs-human])
-    T -. "2 failed fixes" .-> H
+    R([Requirement]) --> G["/grill-with-docs<br/>rounds of questions,<br/>GLOSSARY.md + ADRs"]
+    X([Raw issue / bug report]) --> TR["/triage<br/>verify, grill, brief"]
+    G --> S["/to-spec<br/>spec issue: stories,<br/>decisions, test seams"]
+    S --> TK["/to-tickets<br/>tracer bullets +<br/>native blocking edges"]
+    TR -- ready-for-agent --> F
+    TK -- "frontier: no open blockers" --> F["/feature<br/>claim, shape, delegate<br/>test-first, verify"]
+    F -. every commit .-> C["/commit<br/>commitlint"]
+    F --> O["/opening-a-pr<br/>ready PR, briefing body"]
+    O --> B["/babysit drive<br/>conflicts → threads → CI"]
+    B -- conflict --> H([human rebases])
+    B -- merge-ready --> SH["/shipping<br/>independent verdict,<br/>patch-id, squash bottom-up"]
+    SH -- FAIL --> F
+    SH -- landed --> D["Deploy workflow"]
+    D --> E{{"github-pages environment<br/>required reviewer"}}
+    E -- approved --> L["live smoke test"]
+    L -- fails --> RB["/deploy rollback:<br/>redeploy last good sha"]
+    SH --> REL["Release workflow<br/>semver tag + notes"]
 ```
 
 ## The steps
 
-| Step | Skill | Output on GitHub | Label after |
+| Step | Skill | Leaves on GitHub | Label |
 |---|---|---|---|
-| Clarify | `/grill-me` | `.ship/<slug>/brief.md` (local), confirmed by you | — |
-| File | `/create-issue` | Issue(s) with acceptance criteria | `status:ready` |
-| Build | `/implement-issue` | Branch `feat/<n>-<slug>`, draft PR `Closes #n` | `status:in-progress` |
-| Commit | `/commit` | Conventional Commits, `Refs #n` | — |
-| Review | `/pr-review` | One PR review per round, line comments | `status:in-review` |
-| Test | `/test` | Test report comment, CI green | — |
-| Ship | `/deploy` | Squash merge, Pages deploy, release `vX.Y.Z` | `status:deployed` |
+| Clarify | `/grill-with-docs` | `GLOSSARY.md`, `docs/adr/*` (committed) | — |
+| Specify | `/to-spec` | Spec issue | `ready-for-agent` |
+| Slice | `/to-tickets` | Ticket issues with native "blocked by" edges | `ready-for-agent` |
+| Intake | `/triage` | Agent brief or triage notes on raw issues | `needs-triage` → one state |
+| Build | `/feature` | Branch `feat/<n>-<slug>`, small commits | `in-progress` |
+| Open | `/opening-a-pr` | Ready PR: Why / What changed / Scope / Tradeoffs / Blast Radius / Verification | — |
+| Babysit | `/babysit` | Fix commits, thread replies citing them | — |
+| Land | `/shipping` | `<!-- ship-verdict -->` comment, squash merge | — |
+| Deploy | `/deploy` | Deployment in `github-pages`, release `vX.Y.Z` | issue closed |
 
-Run it all: `/ship <requirement>`. Resume anything: `/ship #<issue>` — the
-`status:*` label says where it stopped. Pre-approve the merge with
-`/ship --auto …` (escalation-risk PRs still need your explicit yes).
+## The gates, and who enforces them
 
-## What enforces what
-
-The skills tell Claude what to do; these make sure it happened:
-
-| Rule | Enforced by |
+| Gate | Enforced by |
 |---|---|
-| Conventional Commit messages | `.githooks/commit-msg` (local), `scripts/gh_flow.py lint-commit` |
-| PR title = squash commit = changelog line | CI job *Conventional Commits* (`lint-title`) |
-| Tests, site validity, the videos-stay-paywalled invariant | CI job *Tests and site checks* |
-| Main only changes through green PRs | Branch protection (`setup-github.sh --protect`) |
-| One commit per PR on main | Repo merge settings: squash only, PR title (`setup-github.sh`) |
-| Production actually works after deploy | `deploy.yml` smoke job against the live URL |
-| Versions follow the changes | `release.yml`: `gh_flow.py bump` + `changelog` |
-| Risky changes get a human | `escalateOn` in `factory/config.json`, `risk:escalation` label, merge gate |
+| Shared understanding before a spec | `/grill-with-docs` waits for your confirmation |
+| Ticket breakdown approved | `/to-tickets` quizzes you before publishing |
+| Commits and PR title are Conventional Commits | **commitlint** (`commitlint.config.mjs`) in `.githooks/commit-msg` and the CI job *Conventional Commits* |
+| Tests, site validity, the videos-stay-paywalled invariant | CI job *Tests and site checks* (required by branch protection) |
+| An agent never merges while babysitting | `/babysit` rules; `scripts/pr_status.py` stops at `ready` |
+| Landing needs an independent verdict on the current code | `/shipping`: a verifier that did not write it posts PASS/FAIL; `pr_status.py patch-id` |
+| Risky changes need a human | `escalateOn` in `factory/config.json` → `risk:escalation` → explicit yes |
+| **Production needs a human** | **GitHub Actions environment `github-pages`**: required reviewer, `main` only |
+| Production actually works | `deploy.yml` smoke job against the live URL |
 
-## Running it on GitHub without a terminal
+The last two are enforced by GitHub itself, not by a prompt: even
+`/ship --auto`, the GitHub Action, or someone clicking Merge cannot put code
+in production without the environment reviewer's approval.
+
+## On GitHub, without a terminal
 
 `.github/workflows/claude.yml` runs the same skills with the Claude Code
 GitHub Action:
 
-1. Open an issue with the **Feature request** form, then add the label
-   `claude:implement`. Claude implements it, opens a draft PR, and reviews it.
-2. Mark a PR **Ready for review** (or label it `claude:review`): Claude runs
-   `/pr-review` and `/test` and posts both.
-3. Comment `@claude <instruction>` on any issue or PR to steer it (only
-   owners, members and collaborators can).
-4. **You merge.** `deploy.yml` publishes and smoke-tests; `release.yml` tags
-   the version; the issue closes itself.
+1. File an issue with the **Feature request** form (`needs-triage`), run
+   `/triage` on it (or label it yourself), and add `claude:implement` to a
+   `ready-for-agent` ticket: Claude runs `/feature` → `/opening-a-pr` →
+   `/babysit`.
+2. Every new PR gets an **independent verdict** from a fresh Claude run
+   (`/pr-review` + `/test`), posted as a `ship-verdict` comment. Re-run it
+   with the `claude:review` label.
+3. `@claude <instruction>` in a comment steers it (owners, members and
+   collaborators only).
+4. **You land it** (Merge button, or `/shipping` in a terminal), then
+   **approve the production deployment**. Release and issue closing follow.
 
 ## One-time setup
 
 ```bash
 gh auth login
-scripts/setup-github.sh --dry-run     # see what it will change
-scripts/setup-github.sh --protect     # labels, squash-only merges, Pages, hook, branch protection
+scripts/setup-github.sh --dry-run
+scripts/setup-github.sh --protect
 ```
 
-For the GitHub Action, add one secret: `claude setup-token`, then
-`gh secret set CLAUDE_CODE_OAUTH_TOKEN` (or `gh secret set ANTHROPIC_API_KEY`),
-and install the Claude GitHub App (`/install-github-app` in Claude Code).
+It creates the labels, makes merges squash-only with the PR title as the
+commit, enables Pages from Actions, **configures the `github-pages`
+environment (you as required reviewer, `main` only)**, protects `main`, and
+turns on the commitlint hook. Required reviewers on environments need a
+public repo or a paid GitHub plan.
 
-Pull requests opened with the default `GITHUB_TOKEN` do not trigger other
-workflows. The Claude GitHub App's token does, so install the app if you want
-CI to run on PRs that Claude opens from the Action.
+For the Claude GitHub Action: `claude setup-token`, then
+`gh secret set CLAUDE_CODE_OAUTH_TOKEN` (or `ANTHROPIC_API_KEY`), and install
+the Claude GitHub App (`/install-github-app` in Claude Code). PRs opened with
+the default `GITHUB_TOKEN` do not trigger other workflows; the app's token
+does.
+
+## Staging
+
+GitHub Pages hosts one site per repo, so this demo has a single environment,
+production. To add staging, give it its own host (another Pages repo,
+Netlify, Cloudflare Pages, a container platform), add a `staging` job before
+`deploy` in `deploy.yml` with `environment: staging` and no reviewer, run the
+smoke test against it, and make the production job `needs: staging`. Keep
+the reviewer on production only.
 
 ## Helpers
 
 ```bash
-python3 scripts/gh_flow.py lint-commit "feat(demo-site): add a 404 page"
-python3 scripts/gh_flow.py lint-range origin/main..HEAD
-python3 scripts/gh_flow.py lint-title "fix(factory): lock the board"
-python3 scripts/gh_flow.py branch-name --issue 12 --title "Add a 404 page"   # feat/12-add-a-404-page
-python3 scripts/gh_flow.py bump                                              # v0.4.0
-python3 scripts/gh_flow.py changelog                                         # release notes
-python3 scripts/smoke_test.py --serve demo-site                              # local
+python3 scripts/pr_status.py 42 [--watch] [--json]     # babysit: what does the PR need next?
+python3 scripts/pr_status.py patch-id origin/main <sha> # shipping: does the verdict still cover it?
+python3 scripts/gh_flow.py branch-name --issue 12 --title "Add a 404 page"
+python3 scripts/gh_flow.py bump && python3 scripts/gh_flow.py changelog
+python3 scripts/smoke_test.py --serve demo-site
 python3 scripts/smoke_test.py https://<owner>.github.io/<repo>/ --expect-404-page
 ```
 
 ## Adapting it to another repo
 
-Change three things and keep the shape:
-
-1. The validation commands in the skills, `ci.yml`, and the factory config
-   (`validate`) — for example `npm run lint && npm test`.
-2. What `deploy.yml` publishes (or replace it with your platform's deploy
-   step, keeping the live smoke test after it).
-3. `escalateOn` in `factory/config.json` — the list of changes a human must
-   always approve.
+1. Run Matt Pocock's setup questions yourself, or edit `docs/agents/*.md`:
+   issue tracker, label names, domain doc layout.
+2. Change the validation commands (skills `feature`, `test`, `ci.yml`).
+3. Replace what `deploy.yml` publishes; keep the environment and the live
+   smoke test.
+4. Edit `escalateOn` in `factory/config.json`.
