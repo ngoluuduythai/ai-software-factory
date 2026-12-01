@@ -96,6 +96,9 @@ environment (you as required reviewer, `main` only)**, protects `main`, and
 turns on the commitlint hook. Required reviewers on environments need a
 public repo or a paid GitHub plan.
 
+Until then nothing breaks: the Deploy workflow skips with a notice while
+Pages is off, and the Claude workflow skips while no token secret is set.
+
 For the Claude GitHub Action: `claude setup-token`, then
 `gh secret set CLAUDE_CODE_OAUTH_TOKEN` (or `ANTHROPIC_API_KEY`), and install
 the Claude GitHub App (`/install-github-app` in Claude Code). PRs opened with
