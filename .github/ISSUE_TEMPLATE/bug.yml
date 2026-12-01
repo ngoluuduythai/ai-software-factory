@@ -1,0 +1,37 @@
+name: Bug report
+description: Something that used to work, or should work, and does not.
+title: "Fix "
+labels: ["type:bug", "status:needs-human"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1. 
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How we will know it is fixed. Include a regression test.
+      value: |
+        - [ ] A regression test reproduces the bug and now passes
+        - [ ] 
+  - type: input
+    id: where
+    attributes:
+      label: Where (URL, browser, commit)

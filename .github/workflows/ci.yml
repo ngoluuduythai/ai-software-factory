@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests and site checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install pytest
+        run: python -m pip install --quiet pytest
+      - name: Unit and end-to-end tests
+        run: python -m pytest tests -q
+      - name: Validate the demo site
+        run: python scripts/validate_site.py demo-site
+      - name: Smoke-test the site over HTTP
+        run: python scripts/smoke_test.py --serve demo-site
+
+  conventions:
+    name: Conventional Commits
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: PR title is a Conventional Commit (it becomes the squash commit)
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: python scripts/gh_flow.py lint-title "$TITLE"
+      - name: Commit messages (advisory, since squash merge keeps only the title)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python scripts/gh_flow.py lint-range "$BASE_SHA..$HEAD_SHA" \
+            || echo "::warning::Some commits are not Conventional Commits. Squash merge will use the PR title."
