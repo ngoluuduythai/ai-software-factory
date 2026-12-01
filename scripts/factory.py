@@ -595,13 +595,13 @@ NOT_FOUND_HTML = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Page not found — Obsidian Agent Setup</title>
-<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <main>
   <h1>Page not found</h1>
   <p class="lede">That page does not exist, or it moved.</p>
-  <p><a href="/">Back to the course</a></p>
+  <p><a href="index.html">Back to the course</a></p>
 </main>
 </body>
 </html>
@@ -646,8 +646,8 @@ def dry_run_build(feature: str, job_id: str, worktree: Path) -> tuple[str, list[
     if "404" in lowered or "not found" in lowered:
         (site / "404.html").write_text(NOT_FOUND_HTML, encoding="utf-8")
         changed.append("demo-site/404.html")
-        actions.append("Created demo-site/404.html in the site's existing style, with "
-                       "root-absolute links so it works at any missing URL.")
+        actions.append("Created demo-site/404.html in the site's existing style. Its links "
+                       "are relative; the Deploy workflow adds a <base href> for the Pages path.")
     if "reading time" in lowered:
         def reading_time(lesson: dict) -> None:
             words = len(lesson.get("text", "").split())
