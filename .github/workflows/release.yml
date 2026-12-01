@@ -1,0 +1,45 @@
+name: Release
+
+# After every push to main, tag a semver release when the Conventional Commits
+# since the last v* tag contain a feat, fix, perf, revert or breaking change.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Work out the next version
+        id: version
+        run: |
+          set +e
+          VERSION=$(python scripts/gh_flow.py bump)
+          STATUS=$?
+          set -e
+          if [ "$STATUS" = "3" ]; then echo "Nothing releasable since the last tag."; exit 0; fi
+          if [ "$STATUS" != "0" ]; then exit "$STATUS"; fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Create the release
+        if: steps.version.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python scripts/gh_flow.py changelog --version "$VERSION" > release-notes.md
+          gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --notes-file release-notes.md
