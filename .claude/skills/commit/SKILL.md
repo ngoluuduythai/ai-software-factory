@@ -5,8 +5,10 @@ description: Commit staged or working changes as small, lint-checked Conventiona
 
 # Commit by convention
 
-Format (Conventional Commits 1.0), enforced by `scripts/gh_flow.py`, the
-`.githooks/commit-msg` hook, and CI:
+Format (Conventional Commits 1.0), enforced by **commitlint** with
+`commitlint.config.mjs` — in the `.githooks/commit-msg` hook and in CI.
+Rules on top of `@commitlint/config-conventional`: header ≤ 72 characters,
+lowercase scope, imperative subject ("add", not "added"/"adding").
 
 ```
 <type>(<scope>)<!>: <subject>
@@ -53,10 +55,12 @@ BREAKING CHANGE: <what breaks and how to migrate>   (only with `!`)
    `BREAKING CHANGE:` whenever the header has `!`.
 8. **Lint, then commit** with the message in a file:
    ```bash
-   python3 scripts/gh_flow.py lint-commit --file .ship/commit-msg.txt
+   npx --yes -p @commitlint/cli@21.2.4 -p @commitlint/config-conventional@21.2.4 \
+     commitlint --edit .ship/commit-msg.txt
    git commit -F .ship/commit-msg.txt
    ```
-   Fix every lint error and lint again. Never bypass the hook with
+   Without Node, `python3 scripts/gh_flow.py lint-commit --file .ship/commit-msg.txt`
+   applies the same rules. Fix every lint error and lint again. Never bypass the hook with
    `--no-verify`.
 9. **Never commit** secrets, credentials, `.env` files, large binaries, or
    generated output. If one is staged, unstage it and tell the user.
