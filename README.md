@@ -66,6 +66,23 @@ an agent writes:
 | **Safe state** | `board.json` is written atomically under a file lock, so parallel jobs never overwrite each other. Merges are serialized, and a conflicting merge is aborted, leaving `main` clean. |
 | **Failures are visible** | A crashed or timed-out agent moves the job to `failed` with the error on the board; `rework` retries it. Every agent call's stdout/stderr is kept in `factory/jobs/<id>/logs/`. |
 
+## Delivery through GitHub: `/ship`
+
+Besides the local factory loop, the repo ships a full GitHub workflow as
+Claude Code skills — see [docs/WORKFLOW.md](docs/WORKFLOW.md):
+
+```
+requirement → /grill-me → /create-issue → /implement-issue (+ /commit)
+            → /pr-review → /test → /deploy → GitHub Pages + release
+```
+
+`/ship <requirement>` runs every step with two human gates (confirm the
+brief, confirm the merge); `/ship #12` resumes from the issue's `status:*`
+label. CI enforces Conventional Commits, tests and the site checks;
+`deploy.yml` publishes and smoke-tests the live site; `release.yml` tags a
+semver release from the commits. Set it up once with
+`scripts/setup-github.sh --protect`.
+
 ## Diagrams
 
 The video's diagrams, redrawn in Mermaid — see
@@ -168,6 +185,14 @@ docs/DIAGRAMS.md            Every diagram, with timestamps
 docs/diagrams/              Mermaid redraws of the video's diagrams
 tests/test_factory.py       Unit, end-to-end dry-run and fake-CLI live-mode tests
 tests/fake_claude.py        A stand-in `claude` binary for the live-mode tests
+tests/test_gh_flow.py       Commit lint, branch names, semver bump, changelog, smoke test
+.claude/skills/             factory + ship, grill-me, create-issue, implement-issue,
+                            commit, pr-review, test, deploy
+.github/                    Issue forms, PR template, CI, Deploy, Release, Claude workflows
+.githooks/commit-msg        Conventional Commits check (git config core.hooksPath .githooks)
+scripts/gh_flow.py          Commit lint, branch names, semver bump, changelog
+scripts/smoke_test.py       HTTP smoke test, local (--serve) or live
+scripts/setup-github.sh     Labels, squash-only merges, Pages, branch protection
 ```
 
 ## The demo site and the sample job
