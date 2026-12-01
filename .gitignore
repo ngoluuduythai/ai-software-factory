@@ -14,3 +14,6 @@ __pycache__/
 .DS_Store
 *.swp
 factory/.*.lock
+
+# /ship scratch space: briefs, issue/PR bodies, review rounds, reports
+.ship/
