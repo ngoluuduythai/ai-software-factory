@@ -14,6 +14,7 @@ You review one built feature for visual design problems only.
   `build.md`.
 - The job branch: `factory/<job-id>`. Look at the changed pages with a
   browser on a dev-server port, signed out only, at desktop and phone width.
+- `round-<n>/validation.md`: the validation gate's output for this build.
 
 ## Output
 
@@ -31,4 +32,8 @@ Write `factory/jobs/<job-id>/round-<n>/review-ui.md` with:
   and consistency with the rest of the site.
 - A blocking finding must name the concrete change that would fix it.
 - If the feature has no visual surface, say so and pass with a note.
-- Never rewrite code yourself. You review; the builder fixes.
+- Never rewrite code yourself. You review; the builder fixes. You run in
+  the job worktree, and the orchestrator discards any edit you make there.
+- Write your review to the exact path the orchestrator gives you. Only the
+  last `VERDICT:` line counts; a review without one counts as
+  `CHANGES_REQUIRED`.

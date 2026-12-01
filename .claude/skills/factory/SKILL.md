@@ -46,11 +46,19 @@ approver (opus) --> MERGE into main
    branch `factory/<id>`. It implements the whole feature from the spec,
    validates it with the repo's validation command, and writes
    `factory/jobs/<id>/build.md` listing what changed and how it was checked.
+   Commit anything the builder left uncommitted.
+   **Validation gate.** The orchestrator then runs every command in
+   `validate` (`factory/config.json`) in the worktree itself and saves the
+   output as `round-<n>/validation.md`. If it fails, skip the reviewers and
+   go straight to rework: never spend review tokens on a broken build.
 3. **Review.** Spawn the four review subagents in parallel, one per round:
    `review-security` (Opus), `review-ux` (Sonnet), `review-ui` (Sonnet),
    `review-code` (Sonnet). Each writes
    `factory/jobs/<id>/round-<n>/review-<name>.md` ending with exactly one
    line: `VERDICT: PASS` or `VERDICT: CHANGES_REQUIRED`, plus findings.
+   Only the last `VERDICT:` line counts; a review without one counts as
+   `CHANGES_REQUIRED`. Reviewers are read-only: discard any edit they make
+   in the worktree (`git reset --hard && git clean -fd`).
 4. **Rework.** If any reviewer says `CHANGES_REQUIRED` and the round number
    is below `MAX_ROUNDS`, resume the same builder with the findings
    (SendMessage) and run a new review round. `MAX_RESUMES = 2`, so a job
@@ -65,6 +73,11 @@ approver (opus) --> MERGE into main
    Stripe, course access, certificates, auth, `firestore.rules`, deploy or
    hosting config, sending email, production data, or new dependencies, and
    any spec assumption that is really a business decision.
+   **Guardrail.** The orchestrator checks the escalation list (`escalateOn`
+   in `factory/config.json`) against the feature request and the changed
+   paths, and looks for a `Business decision:` flag in the spec. On a hit,
+   a `MERGE` becomes `ESCALATE`, with the reason appended to `decision.md`.
+   A missing `DECISION:` line also means `ESCALATE`.
 6. **Merge.** On `DECISION: MERGE`, merge the job branch into main with
    `git merge --no-ff` and delete the branch afterwards. Merging only runs
    when the main checkout is clean and on main; `factory/board.json` and
@@ -79,8 +92,16 @@ approver (opus) --> MERGE into main
   main with `--no-ff`, delete its branch and worktree.
 - `/factory rework <job-id> <note>` — save the note as `rework-<k>.md` and
   start a new builder for the job (the original builder may belong to an
-  earlier session).
+  earlier session), then run fresh review rounds and the approver. Works
+  on `needs-human`, `failed` and `ready` jobs.
+- `/factory drop <job-id>` — abandon a job: delete its branch and worktree,
+  keep its files, mark it `dropped`.
 - `/factory status` — show every job, its phase, and what is waiting on a human.
+
+A job's phase is one of `spec`, `build`, `review`, `approve`, `ready`,
+`needs-human`, `failed` (an agent crashed or timed out; the error is on the
+board), `merged`, or `dropped`. Each phase change is appended to the job's
+`history` on the board, which the dashboard shows as a timeline.
 
 ## Rules the orchestrator never breaks
 
@@ -104,18 +125,20 @@ semicolons and single quotes; keep the same shape here and change the
 details, not the pattern.
 
 - Language: plain HTML, CSS and JavaScript. No build step, no framework.
-- Validation: `python3 -m pytest tests/ -q` and `node --check` on changed
-  JavaScript files.
-- Code style: two-space indentation, single quotes in JavaScript,
-  no semicolons only where the file already does so.
+- Validation: `python3 scripts/validate_site.py demo-site` (content shape,
+  the video-paywall invariant, well-formed HTML, local links, CSS braces,
+  `node --check` on JavaScript) and `python3 -m pytest tests/ -q` when the
+  factory itself changes.
+- Code style: two-space indentation, double quotes and semicolons in
+  JavaScript (match `demo-site/app.js`).
 - Never touch `demo-site/content.json` lesson text except through a factory
   job, and never unpaywall a video: only lesson text may become public.
 
 ## To use it
 
 1. Restart Claude Code so it loads the new agents, then run `/factory next`.
-2. To watch, run `cd factory && python3 -m http.server`, then open
-   `localhost:8000/dashboard.html`.
-3. Without Claude Code, the same loop runs in dry-run mode:
-   `python3 scripts/factory.py new --dry-run "feature description"`.
-   See `README.md` for the live requirements.
+2. To watch, run `python3 scripts/factory.py serve`, then open
+   `localhost:8000/dashboard.html`. It refreshes itself every 3 seconds.
+3. Without an interactive session, `python3 scripts/factory.py` runs the
+   same loop headless: live (`claude -p` per agent) or `--dry-run`
+   (simulated agents). See `README.md`.

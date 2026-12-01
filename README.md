@@ -21,6 +21,8 @@ spec-writer (opus)
    v
 builder (opus) <----+
    |                |
+validation gate     |   (deterministic, run by the orchestrator)
+   |                |
    +--> security (opus)
    +--> ux (sonnet)
    +--> ui design (sonnet)
@@ -29,7 +31,7 @@ builder (opus) <----+
    +---- rework -----+
    |
    v
-approver (opus) --> MERGE into main
+approver (opus) --> guardrail --> MERGE into main
               \--> ESCALATE to human review
 ```
 
@@ -37,6 +39,7 @@ approver (opus) --> MERGE into main
 |---|---|---|---|
 | Spec | `specwriter` | Opus | `factory/jobs/<id>/spec.md` |
 | Build | `builder` | Opus | Code on `factory/<id>` + `build.md` |
+| Gate | orchestrator | — | `round-<n>/validation.md` (`validate` commands) |
 | Review | `review-security` | Opus | `round-<n>/review-security.md` |
 | Review | `review-ux` | Sonnet | `round-<n>/review-ux.md` |
 | Review | `review-ui` | Sonnet | `round-<n>/review-ui.md` |
@@ -46,6 +49,22 @@ approver (opus) --> MERGE into main
 A job gets at most three review rounds (`MAX_RESUMES = 2` in
 `factory/config.json`). If round 3 still has changes, the orchestrator
 writes an `ESCALATE` decision itself and the job waits for a human.
+
+## What the orchestrator enforces itself
+
+Agents are good at the work but should not be trusted with the rules. The
+orchestrator (`scripts/factory.py`) checks these deterministically, whatever
+an agent writes:
+
+| Check | What happens |
+|---|---|
+| **Validation gate** | After every build it runs the `validate` commands in the worktree. For the demo that is `scripts/validate_site.py`: content shape, the *videos stay paywalled* invariant, well-formed HTML, local links, CSS, `node --check`. A failure goes straight back to the builder; no reviewer tokens are spent on a broken build. |
+| **Strict verdicts** | Only the last `VERDICT:` / `DECISION:` line counts. A missing line means `CHANGES_REQUIRED` / `ESCALATE`, never a silent pass. |
+| **Escalation guardrail** | The escalation list is matched (at word starts) against the feature request and every changed path, plus any `Business decision:` flag in the spec. A hit turns the approver's `MERGE` into `ESCALATE`, with the reason appended to `decision.md`. |
+| **Read-only roles** | Specwriter, reviewers and approver run inside the worktree; any code they edit there is discarded and logged. |
+| **Real changed files** | Changed files come from `git diff <base>..HEAD` on the job branch, and anything the builder left uncommitted is committed for it. |
+| **Safe state** | `board.json` is written atomically under a file lock, so parallel jobs never overwrite each other. Merges are serialized, and a conflicting merge is aborted, leaving `main` clean. |
+| **Failures are visible** | A crashed or timed-out agent moves the job to `failed` with the error on the board; `rework` retries it. Every agent call's stdout/stderr is kept in `factory/jobs/<id>/logs/`. |
 
 ## Diagrams
 
@@ -67,8 +86,8 @@ GitHub renders the `.mmd` files in `docs/diagrams/` natively.
    agents from `.claude/agents/`.
 2. Run `/factory` and describe your feature, or `/factory next` to take
    the next item from `factory/backlog.md`.
-3. Watch the board: `cd factory && python3 -m http.server 8000`, then
-   open http://localhost:8000/dashboard.html.
+3. Watch the board: `python3 scripts/factory.py serve`, then open
+   http://localhost:8000/dashboard.html (it refreshes itself).
 4. When a job lands in `needs-human`, merge it with
    `/factory approve <job-id>`.
 
@@ -79,14 +98,27 @@ The same loop runs end to end with simulated agents:
 ```sh
 python3 scripts/factory.py new --dry-run "Obsidian course unpaywall"
 python3 scripts/factory.py status
-python3 scripts/factory.py approve 001-obsidian-course-unpaywall
+python3 scripts/factory.py approve 001          # a unique id prefix is enough
+python3 scripts/factory.py new --dry-run --simulate-rework 1 "Add a 404 page"
 ```
 
 Dry-run exercises everything the live loop does — worktree, branch, job
-files, board, review rounds, decision, merge — except the agents
-themselves. For the demo site it also applies a real deterministic patch
+files, validation gate, board, review rounds, guardrail, decision, merge —
+except the agents themselves. `--simulate-rework N` makes the code
+reviewer ask for changes in the first N rounds, so you can watch the
+rework loop (and, with N ≥ 3, the escalation when rounds run out). For the demo site it also applies a real deterministic patch
 for known feature kinds (unpaywall, copy button, 404 page, reading time).
 `build.md` always says when an output was simulated.
+
+### Headless live mode
+
+`python3 scripts/factory.py new "feature"` (no `--dry-run`) runs every
+agent with `claude -p` inside the job worktree, prompt on stdin, model from
+`factory/config.json`, reviewers in parallel. `claudeArgs` in the config
+holds the extra CLI flags (by default `--dangerously-skip-permissions`,
+because a headless agent cannot answer permission prompts — the agents
+only run inside a throwaway worktree, but review that choice for your
+repo). Set `FACTORY_CLAUDE_BIN` to use a different binary.
 
 ### Live requirements
 
@@ -102,9 +134,12 @@ for known feature kinds (unpaywall, copy button, 404 page, reading time).
 | `python3 scripts/factory.py new "feature" [--dry-run]` | Start a job from a feature request |
 | `python3 scripts/factory.py next [--dry-run]` | Start the next unchecked `factory/backlog.md` item |
 | `python3 scripts/factory.py approve <job-id>` | Merge a `needs-human` (or `ready`) job into `main` with `--no-ff`, delete its branch and worktree |
-| `python3 scripts/factory.py rework <job-id> "note"` | Save a human rework note as `rework-<k>.md` |
-| `python3 scripts/factory.py status` | Show every job, its phase, and its review verdicts |
-| `python3 scripts/factory.py dashboard` | How to serve the dashboard |
+| `python3 scripts/factory.py rework <job-id> "note" [--dry-run]` | Save a human note as `rework-<k>.md`, start a new builder, review again, decide again. Also retries `failed` jobs |
+| `python3 scripts/factory.py drop <job-id>` | Abandon a job: delete its branch and worktree, keep its files |
+| `python3 scripts/factory.py status [--json]` | Show every job, its phase, mode, decision and per-round verdicts |
+| `python3 scripts/factory.py serve [--port 8000]` | Serve the dashboard (`dashboard` is an alias) |
+
+Job ids accept any unique prefix (`approve 003`).
 
 Inside Claude Code the same commands are `/factory …`, `/factory next`,
 `/factory approve …`, `/factory rework …`.
@@ -116,13 +151,14 @@ Inside Claude Code the same commands are `/factory …`, `/factory next`,
   skills/factory/SKILL.md   The orchestrator skill (the video's bootstrap prompt, verbatim)
   agents/                   specwriter, builder, 4 reviewers, approver
 factory/
-  config.json               Models, max rounds, escalation list, worktree dir
+  config.json               Models, MAX_RESUMES, validate commands, escalation list, claude flags
   backlog.md                Three starter items from the video
   board.example.json        Empty board template (board.json itself is gitignored)
-  dashboard.html            Self-contained board: 6 columns, review chips, job drawer
+  dashboard.html            Self-contained live board: 7 columns, per-round verdict dots, job drawer with timeline and files
   jobs/                     Runtime state, gitignored (created per job)
 scripts/
-  factory.py                CLI orchestrator: new / next / approve / rework / status
+  factory.py                CLI orchestrator: new / next / approve / rework / drop / status / serve
+  validate_site.py          The demo site's validation gate (stdlib only)
   factory.sh                Thin wrapper for scripts/factory.py
 demo-site/                  Demo target: a static course site (25 lessons)
 examples/
@@ -130,7 +166,8 @@ examples/
 docs/VIDEO_MAP.md           Every part traced to a video timestamp
 docs/DIAGRAMS.md            Every diagram, with timestamps
 docs/diagrams/              Mermaid redraws of the video's diagrams
-tests/test_factory.py       Unit + end-to-end dry-run tests
+tests/test_factory.py       Unit, end-to-end dry-run and fake-CLI live-mode tests
+tests/fake_claude.py        A stand-in `claude` binary for the live-mode tests
 ```
 
 ## The demo site and the sample job
@@ -171,8 +208,9 @@ python3 scripts/factory.py new --dry-run "Obsidian course unpaywall"
   target is itself a course site; see `factory/config.json`.)
 - **Merging.** Jobs merge locally with `--no-ff` and the branch is
   deleted afterwards. Merging only runs when the main checkout is clean
-  and on main; `factory/board.json` and `factory/jobs/` changes never
-  block a merge, because the factory rewrites them on every run.
+  and on main; `factory/board.json` and `factory/jobs/` changes (and
+  the backlog checkboxes `next` ticks) never block a merge, because the
+  factory rewrites them on every run.
 - **State is markdown.** The metadata feeding the dashboard is plain
   markdown files. You can read them in any editor, and future agents or
   systems can use them too. `factory/board.json` and `factory/jobs/` are
@@ -224,7 +262,16 @@ factory small — that is the whole point of the design.
 python3 -m pytest tests/ -q
 ```
 
-The suite covers slug and job-id allocation, escalation detection, the
-dry-run builder patches, and two full end-to-end dry-run loops in a
-throwaway git repo: job 001 (escalates on course access, then merges on
-approve) and a 404-page job (auto-merges).
+No dependencies beyond pytest; every test runs in a throwaway git repo.
+The suite covers:
+
+- verdict and decision parsing, escalation matching, the site validator;
+- dry-run end to end: escalate-then-approve, auto-merge, `next` twice in a
+  row, the rework loop, rounds running out, human rework, the validation
+  gate, merge conflicts, a dirty checkout, `drop`, and three jobs running
+  in parallel processes against one board;
+- live mode end to end against `tests/fake_claude.py`: prompt on stdin,
+  per-agent models, parallel reviewers, the stdout fallback, discarding a
+  specwriter's code edits, committing builder leftovers, the guardrail
+  overriding an approver `MERGE`, a missing decision line, validation
+  failure feeding rework, and an agent crash followed by a rework.
