@@ -30,7 +30,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  pages:
+    name: Pages enabled?
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pages" --silent 2>/dev/null; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::GitHub Pages is not enabled for this repo, so nothing is deployed. Run scripts/setup-github.sh (or Settings → Pages → Source: GitHub Actions)."
+          fi
+
   build:
+    needs: pages
+    if: needs.pages.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
