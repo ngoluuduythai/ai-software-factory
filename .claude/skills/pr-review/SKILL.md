@@ -1,6 +1,6 @@
 ---
 name: pr-review
-description: Review a GitHub pull request four ways in parallel (security, code, UX, UI) plus an acceptance-criteria check, post the review on the PR, and drive the fix loop until it passes or escalates. Use when the user says "review PR #N", "/pr-review", or as step 4 of /ship.
+description: Review a GitHub pull request four ways in parallel (security, code, UX, UI) plus an acceptance-criteria check, and post one review on the PR. Use when the user says "review PR #N" or "/pr-review", and inside /shipping's independent verifier.
 ---
 
 # PR review
@@ -14,7 +14,7 @@ gh issue view <issue> --json title,body,comments     # the issue from "Closes #<
 ```
 
 Check out the PR branch (`gh pr checkout <pr>`) so reviewers can run things.
-Lint the title: `python3 scripts/gh_flow.py lint-title "<title>"`.
+Lint the title: `gh pr view <pr> --json title -q .title | npx --yes -p @commitlint/cli@21.2.4 -p @commitlint/config-conventional@21.2.4 commitlint`.
 
 ## 2. Review four ways, in parallel
 
@@ -80,25 +80,15 @@ Summary format:
 - [ ] <criterion> — no evidence
 ```
 
-## 5. Fix loop
+## 5. What happens next
 
-On blocking findings: fix them on the same branch (the `/implement-issue`
-rules apply), commit each fix with `/commit` (`fix(<scope>): …`, `Refs #<n>`),
-push, and review again as round r+1 — all four reviewers, since a fix can
-break something else.
+- As **part of `/shipping`'s verifier**: you did not write this code and you
+  do not fix it. Your review is evidence for the `PASS` / `PASS+NOTES` /
+  `FAIL` verdict.
+- **Standalone**: blocking findings go back to the author. The author fixes
+  them on the branch with `/commit` and `/babysit` picks up the new threads
+  and CI. Run a fresh round on the new head afterwards.
 
-**At most 2 rework rounds** (3 review rounds in total, like the factory's
-`maxResumes`). If round 3 still has blocking findings: label the PR and
-issue `status:needs-human`, post the open findings, and stop.
-
-## 6. On pass
-
-```bash
-gh pr ready <pr>
-gh pr edit <pr> --add-label status:in-review
-gh issue edit <issue> --add-label status:in-review --remove-label status:in-progress
-```
-
-If the diff touches the escalation list in `factory/config.json`, also add
-`risk:escalation` to the PR: it will need a human "yes" before `/deploy`
-merges it. Under `/ship`, continue with `/test`.
+If the diff touches the escalation list in `factory/config.json`, say so in
+the summary and add `risk:escalation` to the PR: `/shipping` will need the
+owner's explicit yes.

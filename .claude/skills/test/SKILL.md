@@ -1,6 +1,6 @@
 ---
 name: test
-description: Prove a branch or PR works before it merges - run the full test suite, the site validator, a served smoke test and a browser check, verify every acceptance criterion has evidence, wait for CI, and post a test report on the PR. Use when the user says "test", "/test", "run the tests", "is it ready", or as step 5 of /ship.
+description: Prove a branch or PR works before it merges - run the full test suite, the site validator, a served smoke test and a browser check, verify every acceptance criterion has evidence, wait for CI, and post a test report on the PR. Use when the user says "test", "/test", "run the tests", "is it ready", and inside /shipping's independent verifier.
 ---
 
 # Test
@@ -16,8 +16,8 @@ From the PR branch, with a clean tree:
 python3 -m pytest tests -q                         # unit + end-to-end factory tests
 python3 scripts/validate_site.py demo-site         # content, paywall invariant, HTML, links, JS
 python3 scripts/smoke_test.py --serve demo-site    # the site over real HTTP
-python3 scripts/gh_flow.py lint-range origin/main..HEAD
-python3 scripts/gh_flow.py lint-title "$(gh pr view <pr> --json title -q .title)"
+npx --yes -p @commitlint/cli@21.2.4 -p @commitlint/config-conventional@21.2.4 commitlint --from origin/main --to HEAD
+gh pr view <pr> --json title -q .title | npx --yes -p @commitlint/cli@21.2.4 -p @commitlint/config-conventional@21.2.4 commitlint
 ```
 
 ## 2. Check it in a browser when the PR changes a page
@@ -70,8 +70,9 @@ Post the report on the PR (`gh pr comment <pr> --body-file
 
 Fix failures on the branch with `/commit` (`fix(...)` or `test(...)`), push,
 and run this skill again. After 2 failed fix attempts on the same problem,
-label the PR `status:needs-human`, post the report with the failing output,
-and stop. Never skip, mark expected-to-fail, or delete a failing test to get
+post the report with the failing output, label the ticket `ready-for-human`
+with the reason, and stop. As part of `/shipping`'s verifier, do not fix
+anything: report `FAIL` with the evidence. Never skip, mark expected-to-fail, or delete a failing test to get
 green; never edit CI to stop it from running a check.
 
-Under `/ship`, continue with `/deploy` when everything is green.
+Under `/ship`, this runs inside `/shipping`'s independent verifier.
