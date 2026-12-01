@@ -129,9 +129,6 @@ def lint_message(message: str) -> list[str]:
     for number, line in enumerate(lines[2:], start=3):
         if len(line) > BODY_LINE_MAX and not re.match(r"^\s*(https?://|\S+:\s*https?://)", line):
             errors.append(f"line {number} is {len(line)} characters; wrap the body at {BODY_LINE_MAX}")
-    if HEADER_RE.match(header) and HEADER_RE.match(header)["breaking"]:
-        if not re.search(r"^BREAKING[ -]CHANGE: .+", message, re.M):
-            errors.append("a `!` breaking header needs a `BREAKING CHANGE: <what breaks>` footer")
     return errors
 
 

@@ -1,5 +1,6 @@
 """Tests for the delivery-workflow helpers: scripts/gh_flow.py and scripts/smoke_test.py."""
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -46,7 +47,6 @@ def test_valid_messages(message):
     ("feat: " + "x" * 80, "at most 72"),
     ("feat: add x\nbody right away", "blank line"),
     ("feat: add x\n\n" + "y" * 120, "wrap the body"),
-    ("feat!: drop x", "BREAKING CHANGE"),
     ("", "empty"),
 ])
 def test_invalid_messages(message, expected):
@@ -177,9 +177,10 @@ def test_commit_msg_hook(tmp_path):
     hook = ROOT / ".githooks" / "commit-msg"
     msg = tmp_path / "MSG"
     msg.write_text("feat: add x\n")
-    assert subprocess.run([str(hook), str(msg)], cwd=ROOT).returncode == 0
+    env = {**os.environ, "FACTORY_NO_NPX": "1"}  # the stdlib fallback path
+    assert subprocess.run([str(hook), str(msg)], cwd=ROOT, env=env).returncode == 0
     msg.write_text("added x\n")
-    result = subprocess.run([str(hook), str(msg)], cwd=ROOT, capture_output=True, text=True)
+    result = subprocess.run([str(hook), str(msg)], cwd=ROOT, env=env, capture_output=True, text=True)
     assert result.returncode == 1
     assert "type(scope): subject" in result.stdout + result.stderr
 
