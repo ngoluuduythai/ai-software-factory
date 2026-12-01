@@ -72,16 +72,15 @@ Besides the local factory loop, the repo ships a full GitHub workflow as
 Claude Code skills — see [docs/WORKFLOW.md](docs/WORKFLOW.md):
 
 ```
-requirement → /grill-me → /create-issue → /implement-issue (+ /commit)
-            → /pr-review → /test → /deploy → GitHub Pages + release
+define  /grill-with-docs → /to-spec → /to-tickets   (+ /triage for raw issues)   Matt Pocock's skills
+build   /feature → /opening-a-pr → /babysit                                      pstack playbooks
+land    /shipping → /deploy                                                       pstack + GitHub environments
 ```
 
-`/ship <requirement>` runs every step with two human gates (confirm the
-brief, confirm the merge); `/ship #12` resumes from the issue's `status:*`
-label. CI enforces Conventional Commits, tests and the site checks;
-`deploy.yml` publishes and smoke-tests the live site; `release.yml` tags a
-semver release from the commits. Set it up once with
-`scripts/setup-github.sh --protect`.
+Commits and PR titles are checked by **commitlint**; production deploys go
+through the `github-pages` **GitHub Actions environment**, which waits for a
+human reviewer, then smoke-test the live site; a release is tagged from the
+commits. Set it up once with `scripts/setup-github.sh --protect`.
 
 ## Diagrams
 
@@ -185,14 +184,18 @@ docs/DIAGRAMS.md            Every diagram, with timestamps
 docs/diagrams/              Mermaid redraws of the video's diagrams
 tests/test_factory.py       Unit, end-to-end dry-run and fake-CLI live-mode tests
 tests/fake_claude.py        A stand-in `claude` binary for the live-mode tests
-tests/test_gh_flow.py       Commit lint, branch names, semver bump, changelog, smoke test
-.claude/skills/             factory + ship, grill-me, create-issue, implement-issue,
-                            commit, pr-review, test, deploy
+tests/test_gh_flow.py       Commit lint fallback, branch names, semver bump, changelog, smoke test
+tests/test_pr_status.py     The babysit/shipping decision order, verdicts, patch-id
+tests/test_commitlint.py    commitlint and the offline fallback agree
+.claude/skills/             factory, ship + the delivery skills (see docs/WORKFLOW.md)
+.claude/skills/_upstream/   Provenance and licenses of the vendored and ported skills
+docs/agents/                Issue tracker, triage labels and domain-doc config for the skills
 .github/                    Issue forms, PR template, CI, Deploy, Release, Claude workflows
-.githooks/commit-msg        Conventional Commits check (git config core.hooksPath .githooks)
-scripts/gh_flow.py          Commit lint, branch names, semver bump, changelog
+commitlint.config.mjs       Commit rules (hook: git config core.hooksPath .githooks)
+scripts/gh_flow.py          Branch names, semver bump, changelog, offline commit lint
+scripts/pr_status.py        What a PR needs next (conflict / threads / CI / ready), patch-id
 scripts/smoke_test.py       HTTP smoke test, local (--serve) or live
-scripts/setup-github.sh     Labels, squash-only merges, Pages, branch protection
+scripts/setup-github.sh     Labels, squash-only merges, Pages, production environment, branch protection
 ```
 
 ## The demo site and the sample job
