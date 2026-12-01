@@ -40,21 +40,25 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      COMMITLINT: npx --yes -p @commitlint/cli@21.2.4 -p @commitlint/config-conventional@21.2.4 commitlint
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: "3.12"
-      - name: PR title is a Conventional Commit (it becomes the squash commit)
+          node-version: "22"
+      - name: PR title passes commitlint (it becomes the squash commit on main)
         env:
           TITLE: ${{ github.event.pull_request.title }}
-        run: python scripts/gh_flow.py lint-title "$TITLE"
-      - name: Commit messages (advisory, since squash merge keeps only the title)
+        run: printf '%s\n' "$TITLE" | $COMMITLINT
+      - name: Every commit passes commitlint
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        # Advisory: squash merge lands only the title. The local hook keeps
+        # new commits clean; history from before commitlint may not be.
         run: |
-          python scripts/gh_flow.py lint-range "$BASE_SHA..$HEAD_SHA" \
-            || echo "::warning::Some commits are not Conventional Commits. Squash merge will use the PR title."
+          $COMMITLINT --from "$BASE_SHA" --to "$HEAD_SHA" --verbose \
+            || echo "::warning::Some commits fail commitlint. Squash merge will use the PR title."

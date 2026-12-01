@@ -1,4 +1,11 @@
 #!/bin/sh
 # Reject commit messages that are not Conventional Commits.
 # Enable once per clone:  git config core.hooksPath .githooks
-exec python3 "$(git rev-parse --show-toplevel)/scripts/gh_flow.py" lint-commit --file "$1"
+# Uses commitlint (commitlint.config.mjs) when Node is installed; otherwise the
+# stdlib fallback in scripts/gh_flow.py, which applies the same rules.
+ROOT="$(git rev-parse --show-toplevel)"
+if [ -z "$FACTORY_NO_NPX" ] && command -v npx >/dev/null 2>&1; then
+  cd "$ROOT" && exec npx --yes -p @commitlint/cli@21.2.4 -p @commitlint/config-conventional@21.2.4 \
+    commitlint --edit "$1"
+fi
+exec python3 "$ROOT/scripts/gh_flow.py" lint-commit --file "$1"
