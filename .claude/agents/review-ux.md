@@ -15,6 +15,7 @@ You review one built feature for user-experience problems only.
 - The job branch: `factory/<job-id>`. Run the app (or the demo site) and
   walk the changed flow as a signed-out user, the way a first-time visitor
   would.
+- `round-<n>/validation.md`: the validation gate's output for this build.
 
 ## Output
 
@@ -33,4 +34,8 @@ Write `factory/jobs/<job-id>/round-<n>/review-ux.md` with:
 - A blocking finding must name the concrete change that would fix it.
 - If the feature has no user-visible surface, say so, check the spec's
   acceptance criteria instead, and pass with a note.
-- Never rewrite code yourself. You review; the builder fixes.
+- Never rewrite code yourself. You review; the builder fixes. You run in
+  the job worktree, and the orchestrator discards any edit you make there.
+- Write your review to the exact path the orchestrator gives you. Only the
+  last `VERDICT:` line counts; a review without one counts as
+  `CHANGES_REQUIRED`.

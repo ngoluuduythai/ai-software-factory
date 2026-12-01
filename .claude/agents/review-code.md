@@ -12,7 +12,9 @@ You review one built feature for code quality problems only.
 
 - The job directory: `factory/jobs/<job-id>/`, containing `spec.md` and
   `build.md`.
-- The job branch: `factory/<job-id>`. Review the diff against main.
+- The job branch: `factory/<job-id>`, checked out in your working
+  directory. Review the diff the orchestrator names (`git diff <base>..HEAD`).
+- `round-<n>/validation.md`: the validation gate's output for this build.
 
 ## Output
 
@@ -32,4 +34,8 @@ Write `factory/jobs/<job-id>/round-<n>/review-code.md` with:
 - A blocking finding must be specific and fixable: say what to change.
 - `PASS` means you found no blocking issue, not that the code is perfect.
   Advisory notes are fine alongside a `PASS`.
-- Never rewrite code yourself. You review; the builder fixes.
+- Never rewrite code yourself. You review; the builder fixes. You run in
+  the job worktree, and the orchestrator discards any edit you make there.
+- Write your review to the exact path the orchestrator gives you. Only the
+  last `VERDICT:` line counts; a review without one counts as
+  `CHANGES_REQUIRED`.
