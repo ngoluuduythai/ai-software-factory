@@ -11,6 +11,9 @@ Delivery through GitHub: see `docs/WORKFLOW.md`. `/ship` runs it end to end:
   → /feature → /opening-a-pr → /babysit → /shipping → /deploy
 ```
 
+Install the skill set for every repo with `scripts/install.sh`, then run
+`ship-init` once in each repo; per-repo config lives in `docs/agents/ship.md`.
+
 Commits and PR titles are Conventional Commits, checked by commitlint
 (`commitlint.config.mjs`; hook in `.githooks/`). Production deploys go through
 the `github-pages` GitHub Actions environment, which needs a human approval.
