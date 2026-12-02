@@ -69,7 +69,9 @@ an agent writes:
 ## Delivery through GitHub: `/ship`
 
 Besides the local factory loop, the repo ships a full GitHub workflow as
-Claude Code skills — see [docs/WORKFLOW.md](docs/WORKFLOW.md):
+Claude Code skills — see [docs/WORKFLOW.md](docs/WORKFLOW.md), or open the
+interactive [flow map](docs/ship-map.html) (a single HTML file: download it and open
+it in a browser):
 
 ```
 define  /grill-with-docs → /to-spec → /to-tickets   (+ /triage for raw issues)   Matt Pocock's skills
@@ -191,6 +193,7 @@ scripts/
 demo-site/                  Demo target: a static course site (25 lessons)
 examples/
   jobs/001-obsidian-course-unpaywall/   The video's sample job, completed
+docs/ship-map.html          Interactive map of the /ship flow (open in a browser)
 docs/VIDEO_MAP.md           Every part traced to a video timestamp
 docs/DIAGRAMS.md            Every diagram, with timestamps
 docs/diagrams/              Mermaid redraws of the video's diagrams

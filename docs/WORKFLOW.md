@@ -12,6 +12,11 @@ sources, each used for the part it is strongest at:
 What came from where, and what was changed, is in
 [`.claude/skills/_upstream/README.md`](../.claude/skills/_upstream/README.md).
 
+An interactive version of this page, with every component, who enforces each
+rule and the label state machine, is in [`ship-map.html`](ship-map.html). It is
+a single file: download it and open it in a browser (GitHub shows HTML files
+as source).
+
 ```mermaid
 flowchart TD
     R([Requirement]) --> G["/grill-with-docs<br/>rounds of questions,<br/>GLOSSARY.md + ADRs"]
