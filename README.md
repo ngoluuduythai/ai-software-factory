@@ -82,6 +82,18 @@ through the `github-pages` **GitHub Actions environment**, which waits for a
 human reviewer, then smoke-test the live site; a release is tagged from the
 commits. Set it up once with `scripts/setup-github.sh --protect`.
 
+## Install once, use everywhere
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ngoluuduythai/ai-software-factory/main/scripts/install.sh | bash
+cd your-repo && ~/.claude/ship/bin/ship-init
+```
+
+The first line installs the skills into `~/.claude` (see
+[docs/WORKFLOW.md](docs/WORKFLOW.md#install-once-use-in-every-repo); `--dry-run`
+and `--uninstall` are supported). The second sets up one repo: labels,
+`docs/agents/*`, commitlint and its commit hook.
+
 ## Diagrams
 
 The video's diagrams, redrawn in Mermaid — see
@@ -195,6 +207,9 @@ commitlint.config.mjs       Commit rules (hook: git config core.hooksPath .githo
 scripts/gh_flow.py          Branch names, semver bump, changelog, offline commit lint
 scripts/pr_status.py        What a PR needs next (conflict / threads / CI / ready), patch-id
 scripts/smoke_test.py       HTTP smoke test, local (--serve) or live
+scripts/install.sh          Installs the skills, subagents and helpers into ~/.claude (--dry-run, --uninstall)
+scripts/ship-init.sh        Per-repo setup, installed as ~/.claude/ship/bin/ship-init
+scripts/labels.txt          The label vocabulary (shared by install, ship-init and setup-github.sh)
 scripts/setup-github.sh     Labels, squash-only merges, Pages, production environment, branch protection
 ```
 
