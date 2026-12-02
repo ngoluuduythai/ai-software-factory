@@ -33,19 +33,7 @@ while IFS='|' read -r name color description; do
   [ -z "$name" ] && continue
   run gh label create "$name" --color "$color" --description "$description" --force >/dev/null
   echo "  label $name"
-done <<'LABELS'
-bug|d73a4a|Something is broken
-enhancement|a2eeef|New feature or improvement
-needs-triage|fbca04|Maintainer needs to evaluate this issue
-needs-info|d4c5f9|Waiting on the reporter for more information
-ready-for-agent|0e8a16|Fully specified, ready for an AFK agent
-ready-for-human|1d76db|Needs human implementation
-wontfix|ffffff|Will not be actioned
-in-progress|5319e7|Claimed: someone is building it
-risk:escalation|b60205|Touches the escalation list: a human must approve landing it
-claude:implement|7057ff|Ask Claude (GitHub Action) to build this ticket
-claude:review|7057ff|Ask Claude (GitHub Action) for an independent verdict on this PR
-LABELS
+done < "$(dirname "$0")/labels.txt"
 
 # --- Merge settings: squash only, PR title becomes the commit ----------------
 run gh api -X PATCH "repos/$REPO" \
