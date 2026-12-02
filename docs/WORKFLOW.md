@@ -82,7 +82,36 @@ GitHub Action:
 4. **You land it** (Merge button, or `/shipping` in a terminal), then
    **approve the production deployment**. Release and issue closing follow.
 
-## One-time setup
+## Install once, use in every repo
+
+One command installs the whole skill set into `~/.claude` (user level), so
+`/ship` and every step skill is available in any repo you open:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ngoluuduythai/ai-software-factory/main/scripts/install.sh | bash
+```
+
+Or from a clone: `git clone https://github.com/ngoluuduythai/ai-software-factory && ai-software-factory/scripts/install.sh`.
+Read the script first if you prefer: it is `scripts/install.sh`. Then restart
+Claude Code and, once in each repo:
+
+```bash
+cd your-repo && ~/.claude/ship/bin/ship-init
+```
+
+| | What it does |
+|---|---|
+| `install.sh` | Copies 17 skills, 7 subagents and the helper scripts into `~/.claude`. Moves any file of yours at the same path to `~/.claude/ship/backup/`. Run it again to update. |
+| `install.sh --dry-run` | Shows what it would do, changes nothing. |
+| `install.sh --uninstall` | Removes exactly what it installed (and nothing else). |
+| `ship-init` | Per repo: GitHub labels, `docs/agents/*` (issue tracker, labels, domain, **`ship.md` with the repo's validation commands, escalation list and production environment**), the `## Agent skills` block in `CLAUDE.md`/`AGENTS.md`, commitlint config and the commit hook. `--with-release` adds the semver release workflow. It never overwrites a file and never commits. |
+
+Not installed globally, because they belong to one repo: `/factory` (needs
+that repo's `scripts/factory.py`), the CI and deploy workflows, branch
+protection and the production environment. Those are per-repo choices; see
+below for the ones this repo uses.
+
+## One-time setup of this repo
 
 ```bash
 gh auth login
