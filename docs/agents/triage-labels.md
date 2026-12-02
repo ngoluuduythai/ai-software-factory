@@ -11,6 +11,8 @@ roles to the label strings in this repo (created by `scripts/setup-github.sh`).
 | `ready-for-human`          | `ready-for-human`    | Requires human implementation            |
 | `wontfix`                  | `wontfix`            | Will not be actioned                     |
 
+Created by `scripts/setup-github.sh` and `ship-init` from `scripts/labels.txt`.
+
 Category roles use GitHub's default labels: `bug` and `enhancement`.
 
 ## Labels the rest of the workflow adds
