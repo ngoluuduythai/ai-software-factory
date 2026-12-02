@@ -89,6 +89,6 @@ Summary format:
   them on the branch with `/commit` and `/babysit` picks up the new threads
   and CI. Run a fresh round on the new head afterwards.
 
-If the diff touches the escalation list in `factory/config.json`, say so in
+If the diff touches the escalation list in `docs/agents/ship.md`, say so in
 the summary and add `risk:escalation` to the PR: `/shipping` will need the
 owner's explicit yes.

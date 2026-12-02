@@ -5,8 +5,11 @@ description: Take merged code to production through the github-pages GitHub Acti
 
 # Deploy
 
-Production is the `github-pages` **GitHub Actions environment**. Every deploy
-from `.github/workflows/deploy.yml` is a deployment in that environment, and
+Production is a **GitHub Actions environment**. In this repo it is
+`github-pages`, deployed by `.github/workflows/deploy.yml`. Another repo names
+its own environment and workflow under "Production" in `docs/agents/ship.md`;
+if it has none, there is nothing to deploy: stop after `/shipping` and say so.
+Every deploy is a deployment in that environment, and (in this repo)
 `scripts/setup-github.sh` configures it so that:
 
 - only `main` may deploy to it (deployment branch policy);
