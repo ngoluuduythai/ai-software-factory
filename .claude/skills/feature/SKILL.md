@@ -83,11 +83,12 @@ then review your own diff as a reviewer would before committing.
 "It compiles" and "the tests I wrote pass" are not verification. Verify
 against the real artifact:
 
-```bash
-python3 -m pytest tests -q
-python3 scripts/validate_site.py demo-site
-python3 scripts/smoke_test.py --serve demo-site
-```
+Run the repo's **validation commands**, listed in `docs/agents/ship.md`
+under "Validation". If that file or section is missing, take them from what CI
+runs (`.github/workflows/*.yml`), `package.json` scripts, a `Makefile` or the
+README, say which you chose, and offer to record them in `docs/agents/ship.md`.
+(In this repo: `python3 -m pytest tests -q`, `python3 scripts/validate_site.py
+demo-site`, `python3 scripts/smoke_test.py --serve demo-site`.)
 
 For anything a user sees, drive it in a browser (Playwright, desktop and
 phone width) and look at it. Inconclusive or wrong-surface evidence is not a
@@ -104,10 +105,10 @@ branches or new tickets, not more scope here.
 
 ## 7. Escalation check
 
-If the diff touches anything in `escalateOn` (`factory/config.json`: billing,
-course access, auth, deploy/hosting config, email, production data, new
-dependencies), label the ticket `risk:escalation`; `/shipping` will need a
-human yes.
+If the diff touches anything on the escalation list (`docs/agents/ship.md`,
+"Escalation"; by default: billing, auth, secrets, deploy/hosting config,
+sending email, production data, new dependencies), label the ticket
+`risk:escalation`; `/shipping` will need a human yes.
 
 ## 8. Open the PR
 

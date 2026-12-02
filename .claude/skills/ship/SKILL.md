@@ -80,6 +80,9 @@ still waiting on a human.
 ## Prerequisites (check once)
 
 - `gh auth status` works and `gh repo view` shows this repo.
-- The labels exist (`gh label list | grep ready-for-agent`); otherwise run
-  `scripts/setup-github.sh`, or ask the user to.
+- The labels exist (`gh label list | grep ready-for-agent`) and `docs/agents/`
+  has `ship.md`, `issue-tracker.md`, `triage-labels.md` and `domain.md`.
+  Otherwise this repo has not been set up for `/ship`: run `ship-init`
+  (installed at `~/.claude/ship/bin/ship-init`; in the factory repo itself,
+  `scripts/setup-github.sh`) or ask the user to.
 - `git config core.hooksPath` prints `.githooks` (commitlint on every commit).

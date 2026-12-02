@@ -12,18 +12,21 @@ issue must point at something that ran and passed.
 
 From the PR branch, with a clean tree:
 
+Run every command under "Validation" in `docs/agents/ship.md` (if missing, take
+them from CI, `package.json`, a `Makefile` or the README, and say which). In
+this repo that is `python3 -m pytest tests -q`, `python3 scripts/validate_site.py
+demo-site` and `python3 scripts/smoke_test.py --serve demo-site`. Then the commit
+checks:
+
 ```bash
-python3 -m pytest tests -q                         # unit + end-to-end factory tests
-python3 scripts/validate_site.py demo-site         # content, paywall invariant, HTML, links, JS
-python3 scripts/smoke_test.py --serve demo-site    # the site over real HTTP
 npx --yes -p @commitlint/cli@21.2.4 -p @commitlint/config-conventional@21.2.4 commitlint --from origin/main --to HEAD
 gh pr view <pr> --json title -q .title | npx --yes -p @commitlint/cli@21.2.4 -p @commitlint/config-conventional@21.2.4 commitlint
 ```
 
 ## 2. Check it in a browser when the PR changes a page
 
-Serve `demo-site/` (`python3 -m http.server -d demo-site 8765`) and drive it
-with Playwright (`require('playwright')`, Chromium): load each changed page at
+Serve the changed site or app (here: `python3 -m http.server -d demo-site 8765`)
+and drive it with Playwright (`require('playwright')`, Chromium): load each changed page at
 1280×800 and at 390×844, and fail on any console error, failed request, or
 horizontal scroll. Exercise the changed flow (click the new button, follow
 the new link). Save screenshots under `.ship/pr-<pr>/` for the report.
@@ -41,8 +44,7 @@ than marking it done.
 gh pr checks <pr> --watch --fail-fast
 ```
 
-The CI workflow (`.github/workflows/ci.yml`) runs the same checks on a clean
-runner. A failure there that passes locally is still a failure: read the log
+The repo's CI workflow runs the same checks on a clean runner. A failure there that passes locally is still a failure: read the log
 (`gh run view <run-id> --log-failed`), fix, push, wait again.
 
 ## 5. Report
@@ -55,8 +57,7 @@ Post the report on the PR (`gh pr comment <pr> --body-file
 
 | Check | Result |
 |---|---|
-| pytest | 72 passed |
-| validate_site | OK |
+| <each validation command> | e.g. 72 passed |
 | smoke test (served) | OK |
 | browser (desktop, phone) | no console errors |
 | commit lint | 3/3 commits OK, title OK |
