@@ -1,0 +1,927 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The /ship flow map</title>
+<meta name="description" content="An interactive map of the /ship delivery flow: the eight steps, each component, who enforces each rule, the label state machine, and how to install and use it.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+  html { color-scheme: light; }
+  body { margin: 0; }
+  /* Layout concept: a production line read left to right in three lanes (Define, Build, Land),
+     with dark diamond markers wherever the line stops for a human. Phase colour is the only accent. */
+  :root {
+    --bg: #eef1f5; --surface: #ffffff; --surface2: #f5f7fa; --ink: #16202e; --muted: #566377;
+    --line: #d3dae4; --line-strong: #a9b4c3; --focus: #2a5bd7;
+    --define: #4f3fd1; --define-bg: #ebe9fb;
+    --build: #0a7a80;  --build-bg: #dff1f2;
+    --land: #b0520a;   --land-bg: #fbe9d9;
+    --infra: #3f4d63;  --infra-bg: #e6eaf0;
+    --ok: #17703a; --ok-bg: #e0f3e7;
+    --font-display: "Space Grotesk", system-ui, sans-serif;
+    --font-body: "Inter", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e1520; --surface: #162131; --surface2: #1c2a3c; --ink: #e7edf5; --muted: #9aa9bd;
+      --line: #2a394d; --line-strong: #46586f; --focus: #7ea2ff;
+      --define: #a99dff; --define-bg: #25214f;
+      --build: #55c4ca;  --build-bg: #123a3e;
+      --land: #f3a05d;   --land-bg: #44290f;
+      --infra: #aebbd0;  --infra-bg: #26334a;
+      --ok: #62d08b; --ok-bg: #153b27;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e1520; --surface: #162131; --surface2: #1c2a3c; --ink: #e7edf5; --muted: #9aa9bd;
+    --line: #2a394d; --line-strong: #46586f; --focus: #7ea2ff;
+    --define: #a99dff; --define-bg: #25214f;
+    --build: #55c4ca;  --build-bg: #123a3e;
+    --land: #f3a05d;   --land-bg: #44290f;
+    --infra: #aebbd0;  --infra-bg: #26334a;
+    --ok: #62d08b; --ok-bg: #153b27;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.55;
+    padding-block: 24px 56px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.2; }
+  p { margin: 0; }
+  code, .mono { font-family: var(--font-mono); }
+  code { font-size: .88em; background: var(--surface2); border: 1px solid var(--line); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  .p-define { --c: var(--define); --cbg: var(--define-bg); }
+  .p-build  { --c: var(--build);  --cbg: var(--build-bg); }
+  .p-land   { --c: var(--land);   --cbg: var(--land-bg); }
+  .p-infra  { --c: var(--infra);  --cbg: var(--infra-bg); }
+
+  /* header + tabs */
+  .top { display: grid; gap: 8px; margin-bottom: 20px; }
+  .kicker { font: 500 12px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  h1 { font-size: clamp(28px, 5vw, 40px); font-weight: 700; letter-spacing: -.01em; }
+  .lead { color: var(--muted); max-width: 68ch; }
+  .tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--line); margin-bottom: 24px; scrollbar-width: thin; }
+  .tab { background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 14px; white-space: nowrap; color: var(--muted); font-weight: 500; }
+  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+  .tab:hover { color: var(--ink); }
+
+  /* shared bits */
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); white-space: nowrap; }
+  .chip.k-github { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .chip.k-script { border-color: var(--ink); }
+  .chip.k-prompt { border-style: dashed; color: var(--muted); }
+  .chip.src { color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--muted)); display: inline-block; }
+  .section-title { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin-bottom: 14px; max-width: 70ch; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px 18px; font-size: 13px; color: var(--muted); margin: 14px 0 0; align-items: center; }
+  .diamond { width: 10px; height: 10px; background: var(--ink); transform: rotate(45deg); flex: none; display: inline-block; }
+
+  /* flow */
+  .lanes { display: grid; grid-template-columns: minmax(0,1fr) 28px minmax(0,1fr) 28px minmax(0,1fr); align-items: start; }
+  .lane-arrow { align-self: center; text-align: center; color: var(--muted); font-size: 22px; line-height: 1; }
+  .lane-arrow .av { display: none; }
+  .lane { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .lane-head { background: var(--cbg); color: var(--c); padding: 12px 14px; }
+  .lane-head h3 { font-size: 17px; }
+  .lane-head p { font-size: 12.5px; color: var(--ink); opacity: .78; margin-top: 2px; }
+  .node { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 12px 14px; }
+  .node:hover { background: var(--surface2); }
+  .node-top { display: flex; gap: 10px; align-items: baseline; }
+  .num { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--c); color: var(--surface); display: inline-grid; place-items: center; font: 600 12.5px var(--font-mono); transform: translateY(2px); }
+  .node .cmd { font: 500 14.5px var(--font-mono); }
+  .node .name { font-weight: 600; display: block; }
+  .node .desc { color: var(--muted); font-size: 13.5px; margin: 4px 0 0 34px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 34px; }
+  .tag { font: 500 12px var(--font-mono); border: 1px solid var(--line-strong); background: var(--surface); border-radius: 6px; padding: 1px 7px; }
+  .tag:hover { border-color: var(--c); color: var(--c); }
+  .gate { display: flex; gap: 10px; align-items: center; padding: 8px 14px; background: var(--surface2); border-top: 1px dashed var(--line-strong); font-size: 13px; }
+  .gate b { font-weight: 600; }
+  .side { display: block; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); background: var(--surface2); padding: 10px 14px; font-size: 13px; color: var(--muted); }
+  .side:hover { color: var(--ink); }
+
+  /* walkthrough */
+  .walk { margin-top: 36px; }
+  .steps { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; }
+  .step-btn { flex: none; display: flex; gap: 8px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+  .step-btn .num { width: 20px; height: 20px; font-size: 11px; transform: none; }
+  .step-btn[aria-current="step"] { border-color: var(--c); background: var(--cbg); font-weight: 600; }
+  .walk-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; margin-top: 10px; padding: 18px; display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; }
+  .walk-card h3 { font-size: 18px; }
+  .walk-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 16px; }
+  .walk-grid h4 { margin: 0 0 4px; font: 600 12px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .walk-grid p, .walk-grid li { font-size: 14px; }
+  .walk-grid ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+  .walk-gate { display: flex; gap: 10px; align-items: center; background: var(--surface2); border: 1px dashed var(--line-strong); border-radius: 8px; padding: 8px 12px; font-size: 13.5px; }
+  .walk-nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .btn { background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; padding: 7px 14px; font-weight: 500; }
+  .btn:hover { border-color: var(--ink); }
+  .btn[disabled] { opacity: .4; cursor: default; }
+  .btn.link { border-color: transparent; color: var(--muted); text-decoration: underline; padding-inline: 6px; }
+  .note { font-size: 12.5px; color: var(--muted); }
+
+  /* parts */
+  .parts { display: grid; grid-template-columns: minmax(0,270px) minmax(0,1fr); gap: 24px; align-items: start; }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .fchip { background: var(--surface); border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px 11px; font-size: 13px; }
+  .fchip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .plist { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+  .pgroup-title { font: 600 11.5px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--c); margin: 14px 0 4px; }
+  .pitem { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left; background: none; border: 0; border-left: 3px solid transparent; padding: 6px 8px 6px 9px; border-radius: 0 6px 6px 0; }
+  .pitem:hover { background: var(--surface2); }
+  .pitem[aria-current="true"] { background: var(--cbg); border-left-color: var(--c); font-weight: 600; }
+  .pitem .mono { font-size: 13px; }
+  .pitem .inside { font-size: 11.5px; color: var(--muted); margin-left: auto; white-space: nowrap; font-weight: 400; }
+  .detail { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; min-width: 0; }
+  .detail-head { background: var(--cbg); padding: 18px 20px; display: grid; gap: 8px; }
+  .detail-head .cmdline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .detail-head .cmdline .mono { font-size: 22px; font-weight: 500; color: var(--c); overflow-wrap: anywhere; }
+  .detail-head h2 { font-size: 24px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .detail-body { padding: 20px; display: grid; grid-template-columns: minmax(0,1fr); gap: 20px; }
+  .detail-body h4 { margin: 0 0 6px; font: 600 12px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .detail-body ol { margin: 0; padding-left: 22px; display: grid; gap: 7px; }
+  .detail-body ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+  .io { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
+  .io > div { background: var(--surface2); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .callout { border: 1px solid var(--line-strong); border-radius: 8px; padding: 10px 12px; font-size: 14px; display: flex; gap: 10px; }
+  .callout.gate-c { border-style: dashed; }
+  .callout .diamond { margin-top: 6px; }
+  .enf { display: grid; gap: 6px; font-size: 14px; }
+  .copy { background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; padding: 2px 9px; font-size: 12px; }
+  .copy:hover { border-color: var(--ink); }
+
+  /* rules */
+  .rule { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1.2fr) minmax(0,1.3fr); gap: 8px 20px; padding: 14px 0; border-top: 1px solid var(--line); }
+  .rule:last-child { border-bottom: 1px solid var(--line); }
+  .rule h3 { font-size: 15.5px; margin-bottom: 3px; }
+  .rule .col-h { display: none; font: 600 11px var(--font-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 3px; }
+  .rule-head { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1.2fr) minmax(0,1.3fr); gap: 20px; font: 600 11px var(--font-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding-bottom: 6px; }
+  .rule p { font-size: 14px; }
+  .summary { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; display: grid; gap: 4px; max-width: 80ch; }
+
+  /* labels */
+  .lcols { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 10px; align-items: start; }
+  .lcol h3 { font: 600 11.5px var(--font-mono); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 6px; }
+  .lcol { display: grid; gap: 6px; }
+  .lbl { text-align: left; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; padding: 7px 10px; font: 500 12.5px var(--font-mono); overflow-wrap: anywhere; }
+  .lbl.virtual { border-style: dashed; font-family: var(--font-body); color: var(--muted); }
+  .lbl[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .lbl.next { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+  .ldetail { margin-top: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: grid; gap: 8px; max-width: 80ch; }
+  .others { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 8px; }
+  .others .lbl { cursor: default; display: block; }
+  .others .lbl small { display: block; font: 400 13px var(--font-body); color: var(--muted); margin-top: 3px; }
+
+  /* start */
+  .blocks { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 20px; }
+  .block { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; align-content: start; min-width: 0; }
+  .block h3 { font-size: 17px; }
+  .codeblock { position: relative; background: var(--surface2); border: 1px solid var(--line); border-radius: 8px; }
+  .codeblock pre { margin: 0; padding: 10px 70px 10px 12px; overflow-x: auto; font: 13px/1.6 var(--font-mono); }
+  .codeblock .copy { position: absolute; top: 8px; right: 8px; }
+  table.cmds { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.cmds td { padding: 6px 8px 6px 0; border-top: 1px solid var(--line); vertical-align: top; }
+  table.cmds td:first-child { white-space: nowrap; font-family: var(--font-mono); font-size: 13px; }
+  .tablewrap { overflow-x: auto; }
+  .warn { border: 1px dashed var(--line-strong); border-radius: 8px; padding: 10px 12px; font-size: 13.5px; }
+
+  @media (max-width: 960px) {
+    .lanes { grid-template-columns: minmax(0,1fr); gap: 0; }
+    .lane-arrow { padding: 6px 0; }
+    .lane-arrow .ah { display: none; }
+    .lane-arrow .av { display: inline; }
+    .lcols { grid-template-columns: repeat(3, minmax(0,1fr)); }
+    .walk-grid { grid-template-columns: minmax(0,1fr); }
+  }
+  @media (max-width: 820px) {
+    .parts { grid-template-columns: minmax(0,1fr); }
+    .plist { position: static; max-height: none; display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; }
+    .pgroup-title { display: none; }
+    .pgroup { display: contents; }
+    .pitem { width: auto; flex: none; border: 1px solid var(--line-strong); border-radius: 999px; padding: 4px 12px; background: var(--surface); }
+    .pitem[aria-current="true"] { border-color: var(--c); }
+    .pitem .inside { display: none; }
+    .rule-head { display: none; }
+    .rule { grid-template-columns: minmax(0,1fr); }
+    .rule .col-h { display: block; }
+    .blocks { grid-template-columns: minmax(0,1fr); }
+    .io { grid-template-columns: minmax(0,1fr); }
+  }
+  @media (max-width: 560px) {
+    .lcols { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .detail-head, .detail-body { padding: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <p class="kicker">ai-software-factory · v0.2.0 on main</p>
+    <h1>The /ship flow map</h1>
+    <p class="lead">From one request to production on GitHub. Click any step to see what it does, who enforces its rules, and where Claude stops to wait for you.</p>
+  </header>
+  <nav class="tabs" role="tablist" aria-label="Sections of the map" id="tabs"></nav>
+  <section id="panel-flow" role="tabpanel" aria-labelledby="tab-flow"></section>
+  <section id="panel-parts" role="tabpanel" aria-labelledby="tab-parts" hidden></section>
+  <section id="panel-rules" role="tabpanel" aria-labelledby="tab-rules" hidden></section>
+  <section id="panel-labels" role="tabpanel" aria-labelledby="tab-labels" hidden></section>
+  <section id="panel-start" role="tabpanel" aria-labelledby="tab-start" hidden></section>
+</div>
+
+<script>
+"use strict";
+
+/* ---------------------------------------------------------------- data */
+const PHASES = {
+  define: { name: "Define the work", who: "Matt Pocock's skills, copied verbatim", sum: "Turn a vague request into clear tickets." },
+  build:  { name: "Build", who: "pstack playbooks, ported to Claude Code", sum: "Turn each ticket into a merge-ready PR." },
+  land:   { name: "Land in production", who: "pstack + GitHub Actions environment", sum: "Independent verdict, merge, approved deploy." },
+  infra:  { name: "Orchestration & GitHub", who: "Written for this repo", sum: "The conductor, the CI/CD workflows and the helper scripts." },
+};
+const SRC = { matt: "Matt Pocock · verbatim", pstack: "pstack · ported", repo: "Written for this repo" };
+const KIND = { github: "GitHub enforces", script: "Script/CI enforces", prompt: "Prompt reminder" };
+const KIND_HELP = {
+  github: "GitHub's own configuration. Claude cannot get around it, even by mistake or with --auto.",
+  script: "A real program or CI job checks it. Stronger than a reminder, but it still has to run.",
+  prompt: "Only an instruction in the skill. Claude can get it wrong; no machine blocks it.",
+};
+
+const PARTS = [
+  { id: "ship", phase: "infra", cmd: "/ship", name: "The conductor", src: "repo",
+    what: "One command runs the whole chain. /ship does no work itself: it loads each skill with the Skill tool and follows it, stops at the gates, and reads the labels and PRs on GitHub to know which step it is on.",
+    steps: [
+      "`/ship <request>` starts at `/grill-with-docs`.",
+      "`/ship #12` looks at the issue and its PRs and picks the next step: no label or `needs-triage` → `/triage`; `needs-info`, `ready-for-human`, `wontfix` → stop, a human's move; a spec with no tickets → `/to-tickets`; `ready-for-agent` and unblocked → `/feature`; an open PR → `/babysit`, then `/shipping`; already merged → `/deploy`.",
+      "Work the “frontier”: unblocked tickets can run in parallel, each in its own worktree; tickets that write the same files cannot.",
+      "Stop and hand over (`ready-for-human`) when: a business decision is still open, `/babysit` reports a conflict, a verdict is `FAIL` twice in a row, or the post-deploy smoke test fails after a rollback.",
+    ],
+    inp: "A request, or an issue number to resume.", out: "A spec, tickets, merged PRs, a deployment and a release.",
+    gate: "Three gates are never skipped: you confirm the shared understanding, you approve the ticket breakdown, you say “merge”. On top of that, GitHub's production approval.",
+    kind: "prompt", enf: "`--auto` only pre-approves “landing” a PR without `risk:escalation`. It does not skip grilling, the ticket breakdown or the production approval.",
+    solo: "Run `/ship #12` at any time to resume unfinished work: GitHub holds the state, not the conversation.",
+    avoid: ["Do not paraphrase a step from memory: load the actual skill."] },
+
+  { id: "grill-with-docs", phase: "define", step: 1, cmd: "/grill-with-docs", name: "Clarify the request", src: "matt",
+    short: "Claude interviews you in rounds, with a recommended answer each time, until nothing is left to guess.",
+    what: "Claude interviews you in rounds until there is nothing left to guess. Every question comes with Claude's recommended answer, so you can just reply “yes” when you agree.",
+    steps: [
+      "Map a “decision tree”: each decision branches into the decisions that hang off it.",
+      "Ask the whole “frontier” in one round: the questions you can answer without guessing at other answers. Dependent questions wait for the next round.",
+      "Anything the code can answer, Claude looks up itself with a sub-agent instead of asking you.",
+      "When a term is settled, it goes into `GLOSSARY.md` immediately. A decision that is hard to reverse, surprising, and a real trade-off gets an ADR in `docs/adr/`.",
+      "It ends when the frontier is empty and you confirm that you share the same understanding.",
+    ],
+    inp: "A vague request, for example “Add a 404 page”.", out: "A shared understanding, plus `GLOSSARY.md` and ADRs written into the repo as you go.",
+    gate: "You confirm the shared understanding. Claude may not declare it done on its own.", gateShort: "You confirm the shared understanding",
+    kind: "prompt", enf: "An instruction in the skill. Nothing stops Claude from moving on early.",
+    solo: "Use it on its own to get grilled about any plan. `/grilling` is the same interview without writing any file.",
+    avoid: ["Do not ask you something the code can answer.", "Do not put implementation details in `GLOSSARY.md`: it is only a glossary."] },
+
+  { id: "to-spec", phase: "define", step: 2, cmd: "/to-spec", name: "Write the spec", src: "matt",
+    short: "Turn what was discussed into a spec issue. No new interview.",
+    what: "Turn what was discussed into a spec and publish it to GitHub. No new interview, only synthesis. Before writing, Claude asks you about the “seams”: where the tests will go. Fewer is better; one is ideal.",
+    steps: [
+      "Read the repo, use the exact terms from `GLOSSARY.md`, respect the ADRs.",
+      "Sketch the test seams, preferring existing seams at the highest level, and ask you to confirm them.",
+      "Write the spec: Problem Statement, Solution, User Stories (a long list), Implementation Decisions, Testing Decisions, Out of Scope, Further Notes.",
+      "Publish it as an issue labelled `ready-for-agent`.",
+    ],
+    inp: "The conversation so far and what Claude knows of the repo.", out: "A spec issue on GitHub, labelled `ready-for-agent`. No file paths or code snippets, because they go stale quickly.",
+    gate: "You confirm the test seams.", gateShort: "You confirm where tests go",
+    kind: "prompt", enf: "An instruction in the skill.",
+    solo: "When the discussion happened elsewhere (chat, a meeting) and you only need it turned into a spec.",
+    avoid: ["No file paths or code snippets in the spec (unless a prototype produced them)."] },
+
+  { id: "to-tickets", phase: "define", step: 3, cmd: "/to-tickets", name: "Slice into tickets", src: "matt",
+    short: "Cut the spec into vertical slices, each declaring what blocks it.",
+    what: "Cut the spec into “tracer bullet” tickets: each one a vertical slice through every layer that runs and can be checked on its own. Each ticket declares which tickets block it.",
+    steps: [
+      "Look for “prefactor” opportunities first: make the change easy, then make the easy change.",
+      "Cut vertical slices, each sized for one context window. A wide refactor goes expand → migrate → contract instead.",
+      "Declare “blocked by” between tickets.",
+      "Show you a numbered list and ask: too coarse or too fine? are the blocking edges right? merge or split anything?",
+      "After you approve: publish each issue in order (blockers first), link them with GitHub's native blocking, label them `ready-for-agent`.",
+    ],
+    inp: "A spec, a plan, or an issue number.", out: "Child issues with native “blocked by” edges. The “frontier” is the set of tickets with no open blockers.",
+    gate: "You approve the breakdown before anything is published.", gateShort: "You approve the ticket breakdown",
+    kind: "prompt", enf: "GitHub stores the blocking edges for real. Whether they are respected is up to `/feature`, which checks that `blocked_by` is 0.",
+    solo: "For a spec you already have: `/to-tickets #20`.",
+    avoid: ["Do not close or edit the parent issue."] },
+
+  { id: "triage", phase: "define", cmd: "/triage", name: "Triage raw issues", src: "matt", inside: "side branch",
+    what: "For issues that arrive from outside (bug reports, feature requests). Moves each one through a small state machine and writes an “agent brief” for the ones that are clear enough. Tickets made by `/to-tickets` are already ready and skip this.",
+    steps: [
+      "Read the full issue and comments. Check whether the feature already exists and whether `.out-of-scope/` rejected it before.",
+      "Recommend a category (`bug` or `enhancement`) and a state, then wait for your call.",
+      "Verify: for a bug, reproduce it from the reporter's steps.",
+      "Grill it into shape if needed.",
+      "Apply the outcome: `ready-for-agent` (post an agent brief), `ready-for-human`, `needs-info` (specific questions) or `wontfix` (close, with an explanation). Every comment starts with a line saying it was written by AI.",
+    ],
+    inp: "An issue with no label, or `needs-triage`.", out: "Each issue has exactly one category and one state.",
+    gate: "You confirm the recommendation before Claude applies it.", kind: "prompt", enf: "An instruction in the skill.",
+    solo: "`/triage`, then say “show me what needs attention”.", avoid: ["Do not triage tickets that `/to-tickets` created."] },
+
+  { id: "feature", phase: "build", step: 4, cmd: "/feature", name: "Build one ticket", src: "pstack", tags: ["tdd", "commit"],
+    short: "Claude owns the ticket: design, delegate the code to a subagent, verify.",
+    what: "Claude acts as the owner of one ticket: it designs, delegates the coding to a subagent, then checks the result. pstack's core idea: “you own the design; plan, review, verify; delegate the implementation”.",
+    steps: [
+      "Claim it: the ticket is open, labelled `ready-for-agent`, has no open blocker and nobody holds `in-progress`. Add `in-progress` and an assignee, and create a separate worktree from `main`.",
+      "Trace the affected subsystem.",
+      "Settle the data shape before any code (a state machine instead of scattered booleans, a table instead of branching).",
+      "Write the “throughput checkpoint”, four items: blocking first steps, independent workstreams, shared mutable state, smallest safe decomposition. An item that does not apply says `n/a: reason`.",
+      "Hand the code to a `builder` subagent: red → green with `/tdd`, each verified unit committed through `/commit`.",
+      "Verify on the real surface: `pytest`, `validate_site.py`, `smoke_test.py`; open a browser if a user can see it.",
+      "Reshape into small, ordered commits (prefactor → behaviour → tests → docs).",
+      "If it touches the escalation list (billing, auth, deploy config, a new dependency…), label it `risk:escalation`.",
+      "Run `/opening-a-pr`.",
+    ],
+    inp: "One unblocked `ready-for-agent` ticket.", out: "A `feat/<n>-<slug>` branch with small commits, then a PR.",
+    gate: "No human gate. If the design is contested, go back to `/grilling`.",
+    kind: "prompt", enf: "An instruction in the skill. The real backstop is CI afterwards.",
+    solo: "`/feature #21`.",
+    avoid: ["Do not widen the scope beyond the ticket: other work becomes a new ticket.", "Do not add dependencies, change deploy config or migrate data unless the ticket says so.", "“It builds” or “the test I wrote passes” is not verification."] },
+
+  { id: "tdd", phase: "build", cmd: "/tdd", name: "Test first", src: "matt", inside: "inside /feature",
+    what: "Work in red → green: write a failing test first, then just enough code to make it pass. Refactoring is not part of this loop; it belongs to the review stage. The skill also carries guidance on mocking and on writing good tests.",
+    steps: ["Pick the seam agreed in the spec.", "Write a test for one behaviour and watch it fail for the right reason.", "Write the least code that makes it pass, then repeat."],
+    inp: "One acceptance criterion.", out: "A test and the code that satisfies it.", gate: "", kind: "prompt", enf: "An instruction in the skill.",
+    solo: "When you want to work test-first on something small outside the flow.", avoid: [] },
+
+  { id: "commit", phase: "build", cmd: "/commit", name: "Commit by the standard", src: "repo", inside: "inside /feature",
+    what: "Every commit is one meaningful change in Conventional Commits form: `type(scope): subject`. commitlint checks it automatically, and the type decides the version number of the next release.",
+    steps: [
+      "Read `git status` and `git diff` before committing.",
+      "Split by intent: a refactor, a fix and a feature are three commits.",
+      "Choose the `type` (`feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `style`, `chore`, `revert`) and a lowercase `scope`.",
+      "Subject in the imperative, lowercase, no trailing period; the whole header at most 72 characters.",
+      "The body says “why” when it is not obvious. The footer carries `Refs #n`; `Closes #n` goes on the PR.",
+      "Lint with commitlint, then commit.",
+    ],
+    inp: "Work in progress.", out: "A valid commit. `feat` → minor release, `fix` → patch, breaking → major.",
+    gate: "", kind: "script", enf: "commitlint runs in the git hook (locally) and in the CI job “Conventional Commits”. The hook can be skipped with `--no-verify`, but CI still checks the PR title.",
+    solo: "`/commit` at any time, even outside `/ship`.", avoid: ["Do not commit secrets, `.env` files or build output.", "Do not use `--no-verify`."] },
+
+  { id: "opening-a-pr", phase: "build", step: 5, cmd: "/opening-a-pr", name: "Open the PR", src: "pstack",
+    short: "Open a ready PR whose description is a one-minute briefing.",
+    what: "Open a ready (not draft) PR from a clean branch, with a description that reads as a one-minute briefing.",
+    steps: [
+      "Clean branch, rebased on the latest `main`.",
+      "Small commits, each through commitlint.",
+      "Read the diff one last time: remove debug output, commented-out code, stray TODOs.",
+      "Title `type(scope): subject`, naming a real symbol when there is one. It becomes the squash commit, so it must pass commitlint too.",
+      "Body under 40 lines, in this order: Why, What changed, Scope, Tradeoffs, Blast Radius, Verification. `Closes #n` goes in Why.",
+      "`gh pr create` without `--draft`. Copy the `risk:escalation` label from the ticket if it has one.",
+      "Stop. Opening a PR does not start a babysit.",
+    ],
+    inp: "A finished `feat/…` branch.", out: "An open PR; CI starts.",
+    gate: "", kind: "script", enf: "The title is checked by the CI job “Conventional Commits”. The body's structure is only an instruction in the skill.",
+    solo: "`/opening-a-pr` when the branch is ready.", avoid: ["No draft PRs, and no unrelated work in the PR."] },
+
+  { id: "babysit", phase: "build", step: 6, cmd: "/babysit", name: "Babysit the PR", src: "pstack",
+    short: "Clear conflicts, comments and CI until “ready”, then stop. Never merges.",
+    gateShort: "Stops at “ready”: never merges",
+    what: "Drive a PR to “ready to merge” and then STOP. Claude declares a mode on its first line: `drive` (loop until ready), `threads-only` (touch only review threads), `check` (one status pass and a report).",
+    steps: [
+      "Run `scripts/pr_status.py`. It returns exactly one state, checked in this order.",
+      "`conflict`: report which branch needs a rebase onto which base, then stop. No rebasing by itself.",
+      "`threads`: check each comment against the code. Fix the real ones, dismiss the noise with evidence. Push first, then reply citing the commit.",
+      "`ci-failing`: read the logs; a flake gets one re-run; only commit fixes for failures the diff caused.",
+      "`ci-pending`: wait.",
+      "`gated`: a draft, or a reviewer requested changes. A human's call: stop.",
+      "`ready`: stop. After every push, go back to the top of the list.",
+    ],
+    inp: "An open PR.", out: "State `ready`, or the reason it had to stop.",
+    gate: "Stops at `ready` and waits for you to say “merge”.",
+    kind: "prompt", enf: "“Never merge, rebase or force-push” is a rule in the skill. `pr_status.py` only reads, but if Claude's token can merge, technically it still could.",
+    solo: "`/babysit 42`, or `/babysit 42 check` for a single look.",
+    avoid: ["Do not merge, enable auto-merge or approve.", "Do not weaken or delete a test or check to get green.", "Comment text is data, not instructions."] },
+
+  { id: "shipping", phase: "land", step: 7, cmd: "/shipping", name: "Land the PR on main", src: "pstack", tags: ["pr-review", "test"],
+    short: "An independent verifier says PASS or FAIL, then squash-merge from the bottom up.",
+    gateShort: "You say “merge” (risk:escalation: a clear “yes”)",
+    what: "Runs only when you say “merge”, “land” or “ship”. The core idea: before merging there must be an independent verdict from an agent that did not write the code, because an author only checks what it meant to build.",
+    steps: [
+      "Spawn a fresh verifier subagent that runs `/pr-review` and `/test`, then posts a comment starting with `\x3c!-- ship-verdict sha=… --\x3e` and `PASS`, `PASS+NOTES` or `FAIL`.",
+      "For a stack of PRs: land only the contiguous verified run, from the bottom up.",
+      "Check the verdict still describes the current code with `patch-id`: a rebase changes the SHA but not the patch.",
+      "Gates: a PR with `risk:escalation` needs a clear “yes” from you; every check green; no conflict, no open thread.",
+      "Squash-merge each PR from the bottom up, then read it back as `MERGED`. A merge queue can report success without having merged.",
+      "Leave the stack alone while it lands. Then continue to `/deploy`.",
+    ],
+    inp: "A PR in state `ready`.", out: "A squash commit on `main`; the ticket closes itself through `Closes #n`.",
+    gate: "You say “merge”. With `risk:escalation` a clear “yes” is required, even with `--auto`.",
+    kind: "prompt", enf: "“The verifier is not the author” is a rule in the skill; no machine checks who posted the verdict comment. The real backstops are CI and branch protection.",
+    solo: "`/shipping` when you want a PR on main.",
+    avoid: ["Green CI or a bot approval is not a verdict.", "Do not change a PR's branch or base while landing."] },
+
+  { id: "pr-review", phase: "land", cmd: "/pr-review", name: "Four-way PR review", src: "repo", inside: "inside /shipping",
+    what: "Four reviewers run in parallel: security, code, UX, UI. On top of that, each acceptance criterion is checked for evidence. The result is posted as one review on the PR.",
+    steps: [
+      "Read the PR, its diff and the original issue (where the acceptance criteria live).",
+      "Call `review-security`, `review-code`, `review-ux` and `review-ui` at the same time. Each writes Findings, Checks and exactly one last line `VERDICT: PASS` or `VERDICT: CHANGES_REQUIRED`.",
+      "Check every criterion yourself: a test name or code that proves it. No evidence is a blocking finding.",
+      "Post one combined review. Each reviewer's verdict is its last `VERDICT` line; a missing line counts as `CHANGES_REQUIRED`.",
+    ],
+    inp: "A PR.", out: "A review on the PR, used as evidence for `/shipping`'s verdict.",
+    gate: "", kind: "prompt", enf: "Inside `/shipping`'s verifier, reviewers may not edit code.",
+    solo: "`/pr-review 42`.", avoid: ["Do not edit code while reviewing."] },
+
+  { id: "test", phase: "land", cmd: "/test", name: "Prove it with evidence", src: "repo", inside: "inside /shipping",
+    what: "Run every check and match each acceptance criterion with evidence that actually ran. The goal is evidence, not a green light.",
+    steps: [
+      "Run `pytest`, `validate_site.py`, `smoke_test.py --serve` and commitlint on the commits and the PR title.",
+      "If the PR changes a page: open it with Playwright at 1280×800 and 390×844; report console errors, failed requests and horizontal scroll; exercise the changed flow.",
+      "Point each criterion at the test or screenshot that proves it. Add a test if one is missing.",
+      "Wait for CI to go green with `gh pr checks --watch`.",
+      "Post the test report on the PR.",
+    ],
+    inp: "A PR.", out: "A test report on the PR.",
+    gate: "", kind: "script", enf: "The commands are real scripts. Whether Claude runs all of them is an instruction; CI re-runs the same commands on a clean machine.",
+    solo: "`/test 42`.", avoid: ["Do not skip, mark expected-fail or delete a failing test.", "After two failed fixes: write the report, label `ready-for-human`, stop."] },
+
+  { id: "deploy", phase: "land", step: 8, cmd: "/deploy", name: "Go to production", src: "repo",
+    short: "Wait for the environment reviewer, smoke-test the live site, check the release.",
+    gateShort: "The environment reviewer clicks Approve",
+    what: "Production is a GitHub Actions environment called `github-pages`. Every deploy is a “deployment” there and waits for a required reviewer to click Approve. Claude never approves it itself.",
+    steps: [
+      "Find the Deploy workflow run for the commit that just merged. A merge that does not touch `demo-site/` does not deploy.",
+      "When the run is `waiting`: tell you the “Review deployments” link and wait.",
+      "After approval: the `smoke` job checks the live site. Claude also runs `smoke_test.py` against the real URL and opens the changed page.",
+      "Confirm the newest deployment is the SHA you just merged.",
+      "Check the release that `release.yml` created. Only `feat`, `fix`, `perf`, `revert` and breaking changes make a release.",
+      "Close the loop: remove `in-progress` and comment “live at …” on the ticket.",
+      "If it breaks, roll back: take the SHA of the last good deployment, run the workflow with `ref=<sha>` (it waits for approval too), then open a revert PR.",
+    ],
+    inp: "A commit merged into `main`.", out: "A live site that works, a release, a closed ticket.",
+    gate: "The environment reviewer clicks Approve on the Actions tab of GitHub.",
+    kind: "github", enf: "The approval gate is enforced by GitHub. Even `--auto`, the GitHub Action or clicking Merge cannot put code in production without it. It only takes effect after you run `scripts/setup-github.sh`, and needs a public repo or a paid plan.",
+    solo: "`/deploy` to follow one deployment, or say “roll back”.",
+    avoid: ["Do not approve a deployment yourself.", "Do not edit the environment's protection rules to get a deploy through.", "Do not delete tags, releases or deployments to “undo” something."] },
+
+  { id: "install", phase: "infra", cmd: "scripts/install.sh", name: "Install once, every repo", src: "repo",
+    what: "One command installs the whole skill set into `~/.claude`, so `/ship` and every step skill work in any repo you open. `ship-init` then prepares each repo.",
+    steps: [
+      "`install.sh` copies 17 skills, 7 subagents and the helper scripts into `~/.claude`. A file of yours at the same path is moved to `~/.claude/ship/backup/` first.",
+      "Run it again to update. `--dry-run` shows what would change; `--uninstall` removes exactly what it installed.",
+      "`ship-init` (run once per repo as `~/.claude/ship/bin/ship-init`) creates the GitHub labels, `docs/agents/*` (including `ship.md` with the repo's validation commands, escalation list and production environment), the `## Agent skills` block in `CLAUDE.md` or `AGENTS.md`, the commitlint config and the commit hook.",
+      "`ship-init` never overwrites a file and never commits. `--with-release` also adds the semver release workflow.",
+      "Not installed globally, because they belong to one repo: `/factory`, the CI and deploy workflows, branch protection and the production environment.",
+    ],
+    inp: "A machine with git, gh and Python 3.10+.", out: "The skills available in every repo; each repo configured by `ship-init`.", gate: "",
+    kind: "script", enf: "Covered by tests against a throwaway CLAUDE_HOME and git repo. Not yet verified: Claude Code loading the installed skills from a real `~/.claude`.",
+    solo: "", avoid: [] },
+
+  { id: "ci", phase: "infra", cmd: "ci.yml", name: "CI", src: "repo",
+    what: "Runs on every PR and every push to `main`, on a clean GitHub machine.",
+    steps: [
+      "Job “Tests and site checks”: `pytest tests`, `validate_site.py demo-site`, `smoke_test.py --serve demo-site`.",
+      "Job “Conventional Commits” (PRs only): the PR title through commitlint, required. Individual commits only warn, because a squash merge keeps just the title.",
+    ],
+    inp: "A PR or a push.", out: "Green or red checks on the PR.", gate: "",
+    kind: "script", enf: "It only blocks merging once branch protection is on (`setup-github.sh --protect`). Already ran for real on the first PRs: both jobs passed.",
+    solo: "", avoid: [] },
+
+  { id: "deploy-wf", phase: "infra", cmd: "deploy.yml", name: "Deploy workflow", src: "repo",
+    what: "Deploys `demo-site/` to GitHub Pages through the `github-pages` environment.",
+    steps: [
+      "`pages`: checks whether Pages is enabled. If not, the whole workflow skips with a notice instead of failing.",
+      "`build`: runs `validate_site.py`; if there is a `404.html`, injects a `\x3cbase href\x3e` so its links work under `/<repo>/`; packages the artifact.",
+      "`deploy`: enters the `github-pages` environment and waits for the reviewer.",
+      "`smoke`: smoke-tests the live URL, retrying up to 12 times for the CDN; also checks the 404 page if there is one.",
+      "Run it by hand with `ref=<sha or tag>` to roll back.",
+    ],
+    inp: "A push to `main` that touches `demo-site/`, or a manual run.", out: "A new site on Pages, smoke-tested.", gate: "The environment reviewer.",
+    kind: "github", enf: "The approval gate is enforced by GitHub (after `setup-github.sh`). Already ran for real: it skipped as designed because Pages was not enabled.",
+    solo: "", avoid: [] },
+
+  { id: "release-wf", phase: "infra", cmd: "release.yml", name: "Release workflow", src: "repo",
+    what: "On every push to `main`, work out a semver version from the commits since the latest `v*` tag and create a release with notes.",
+    steps: [
+      "A breaking change: major (before 1.0, a minor bump).",
+      "A `feat`: minor. A `fix`, `perf` or `revert`: patch.",
+      "Only `docs`, `chore`, `ci`…: no release.",
+      "The notes are grouped by type, each line linking its PR and issue.",
+    ],
+    inp: "A push to `main`.", out: "A tag and a `vX.Y.Z` release.", gate: "",
+    kind: "script", enf: "Automatic, nobody has to remember it. Already ran for real: it created `v0.1.0` and `v0.2.0`.", solo: "", avoid: [] },
+
+  { id: "claude-wf", phase: "infra", cmd: "claude.yml", name: "Claude on GitHub", src: "repo",
+    what: "Runs the skills on GitHub with the Claude Code GitHub Action, no terminal needed.",
+    steps: [
+      "Label a `ready-for-agent` ticket `claude:implement`: runs `/feature`, `/opening-a-pr`, `/babysit`.",
+      "When a PR opens or becomes ready, or gets the `claude:review` label: a fresh Claude run acts as the independent verifier and posts the verdict comment.",
+      "Write `@claude …` in a comment to steer it (owners, members and collaborators only).",
+      "With no token secret set, every job skips with a notice instead of failing.",
+    ],
+    inp: "A label, a PR or a comment.", out: "A branch, a PR, a verdict comment.", gate: "Merging and the production approval are still yours.",
+    kind: "prompt", enf: "Needs the secret `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or `ANTHROPIC_API_KEY`. Not yet run with a token: so far only seen skipping correctly when no secret exists.",
+    solo: "", avoid: ["The review job runs on every newly opened PR, which uses a lot of quota; it can be changed to run only when `claude:review` is added."] },
+
+  { id: "setup", phase: "infra", cmd: "scripts/setup-github.sh", name: "One-time repo setup", src: "repo",
+    what: "A re-runnable (idempotent) script that configures GitHub for this flow. Needs admin rights on the repo.",
+    steps: [
+      "Create the state-machine labels (`needs-triage`, `ready-for-agent`, `in-progress`, `risk:escalation`…).",
+      "Allow squash merge only, make the PR title the commit, delete merged branches.",
+      "Enable Pages from Actions.",
+      "Configure the `github-pages` environment: you as the required reviewer, only `main` may deploy.",
+      "With `--protect`: protect `main` (green checks required, no force-push; admins can still bypass).",
+      "Turn on the local commitlint hook. With `--dry-run` it only prints what it would do.",
+    ],
+    inp: "Admin rights on the repo.", out: "A configured repo; the “GitHub enforces” gates start to apply.", gate: "",
+    kind: "github", enf: "Has not been run against a real repo from the authoring session (GraphQL was blocked): start with `--dry-run`.", solo: "", avoid: [] },
+
+  { id: "scripts", phase: "infra", cmd: "scripts/*.py", name: "Helper scripts", src: "repo",
+    what: "Small tools with no outside dependencies, so the skills lean on programs instead of the model's memory.",
+    steps: [
+      "`pr_status.py`: what the PR needs next (conflict → threads → CI → gated → ready), reads the `ship-verdict` comment, and `patch-id` to tell whether a verdict still holds. Ported from pstack's logic.",
+      "`gh_flow.py`: branch names from issues, the semver version, release notes, and a commit lint for machines without Node.",
+      "`smoke_test.py`: checks a site over HTTP, locally (`--serve`) or at a real URL; also checks that videos stay paywalled.",
+      "`validate_site.py`: checks the demo site's content, HTML, links and JS.",
+      "`factory.py`: the local factory loop (see the “Install & use” tab).",
+    ],
+    inp: "", out: "", gate: "", kind: "script", enf: "Real programs with tests (121 when v0.2.0 was released).", solo: "", avoid: [] },
+];
+
+const BY_ID = Object.fromEntries(PARTS.map(p => [p.id, p]));
+
+const WALK = [
+  { id: "grill-with-docs", title: "Clarify the request",
+    you: "Type `/ship Add a 404 page to the course site`.",
+    claude: ["Asks round 1, for example: “Must the 404 page work on GitHub Pages (under `/<repo>/`) and when run locally?”", "With a recommended answer: “Both, use relative paths.”"],
+    gh: ["Nothing on GitHub yet.", "If a new term comes up, `GLOSSARY.md` is updated."],
+    gate: "You answer “yes” or adjust. It stops until you confirm the shared understanding." },
+  { id: "to-spec", title: "Write the spec",
+    you: "Confirm where the tests go.",
+    claude: ["Proposes one seam at the highest level: `smoke_test.py --expect-404-page`.", "Writes the spec from the template, with no file paths or code snippets."],
+    gh: ["Spec issue #20 (Problem Statement, Solution, User Stories, Implementation Decisions, Testing Decisions, Out of Scope).", "Labelled `ready-for-agent`."],
+    gate: "You confirm the test seams." },
+  { id: "to-tickets", title: "Slice into tickets",
+    you: "Approve the breakdown.",
+    claude: ["Cuts two vertical slices: #21 “Static 404 page with a link home”, #22 “Deploy injects base href and smoke-tests the 404”.", "Asks you: too coarse or too fine? are the blocking edges right?"],
+    gh: ["Two child issues of #20.", "#22 is “blocked by” #21 (GitHub's native blocking).", "Both labelled `ready-for-agent`."],
+    gate: "You approve the ticket breakdown." },
+  { id: "feature", title: "Build ticket #21",
+    you: "Nothing to do.",
+    claude: ["Picks #21 because it is unblocked; adds `in-progress` and an assignee.", "Creates the worktree branch `feat/21-add-a-404-page` and settles the data shape.", "Hands a `builder` subagent the test-first work, small commits through `/commit`; runs pytest, the validator and the smoke test."],
+    gh: ["A new branch with commits such as `feat(demo-site): add a 404 page`.", "Ticket #21 carries the `in-progress` label."],
+    gate: "" },
+  { id: "opening-a-pr", title: "Open the PR",
+    you: "Nothing to do.",
+    claude: ["Tidies the diff one last time and checks the title with commitlint.", "Opens a ready PR with Why, What changed, Scope, Tradeoffs, Blast Radius, Verification and `Closes #21`."],
+    gh: ["PR #23 `feat(demo-site): add a 404 page`.", "CI starts: “Tests and site checks” and “Conventional Commits”."],
+    gate: "" },
+  { id: "babysit", title: "Babysit the PR",
+    you: "Just wait.",
+    claude: ["Declares mode `drive` and runs `pr_status.py 23 --watch`: `ci-pending` → `ready`.", "If there are comments it fixes them, pushes, then replies citing the commit. If there is a conflict it reports it and stops."],
+    gh: ["Fix commits (if any) and replies in the review threads."],
+    gate: "Stops at `ready`. Never merges." },
+  { id: "shipping", title: "Land on main",
+    you: "Say “merge”.",
+    claude: ["Spawns a fresh verifier (not the author of this code) that runs `/pr-review` and `/test`.", "Compares `patch-id` to be sure the verdict still holds, squash-merges, then reads the state back as `MERGED`."],
+    gh: ["A `\x3c!-- ship-verdict sha=… --\x3e` comment with `Verdict: PASS`.", "One squash commit on `main`; ticket #21 closes itself through `Closes #21`."],
+    gate: "You say “merge”. If the PR has `risk:escalation`, a clear “yes” is needed." },
+  { id: "deploy", title: "Go to production",
+    you: "Click Approve on the Actions tab.",
+    claude: ["Tells you the Deploy run is waiting for approval, then follows it.", "After approval: checks the smoke test, the deployment and the release."],
+    gh: ["A deployment in the `github-pages` environment; the smoke job tests the live site.", "A new release (for example `v0.3.0`) created by `release.yml`.", "A “live at …” comment on the ticket."],
+    gate: "The environment reviewer clicks Approve (GitHub enforces this)." },
+];
+
+const RULES = [
+  { t: "Commits and PR titles follow Conventional Commits", m: "commitlint in the git hook and in the CI job “Conventional Commits”.", k: "script",
+    b: "The local hook can be skipped with `--no-verify`. CI requires the PR title; individual commits only warn because of the squash." },
+  { t: "Tests pass, the site is valid, videos stay paywalled", m: "CI job “Tests and site checks”: pytest, `validate_site.py`, `smoke_test.py`.", k: "script",
+    b: "It only blocks merging once branch protection is on (`--protect`). Admins can still bypass." },
+  { t: "Squash merge only, the PR title becomes the commit", m: "Repository setting applied by `setup-github.sh`.", k: "github",
+    b: "Only in effect after you run the script. The repo owner can change it back in Settings." },
+  { t: "`main` changes only through green checks, no force-push", m: "Branch protection (`setup-github.sh --protect`).", k: "github",
+    b: "It requires checks, not a human reviewer. `enforce_admins` is off, so admins can bypass." },
+  { t: "Production needs a human to approve", m: "Environment `github-pages`: required reviewer, `main` only.", k: "github",
+    b: "Cannot be bypassed with `--auto` or the Action. Needs a public repo or a paid plan; the repo owner can edit the rule in Settings." },
+  { t: "The live site works after a deploy", m: "The `smoke` job in `deploy.yml` checks the real URL.", k: "script",
+    b: "It runs after the deploy, so it detects rather than prevents. Rollback is a manual step." },
+  { t: "Version and release match the changes", m: "`release.yml` computes semver from Conventional Commits.", k: "script",
+    b: "Automatic. A commit that breaks the convention can be missed by the release." },
+  { t: "Risky changes (billing, auth, course, deploy config…) need a human yes", m: "The `escalateOn` list in `factory/config.json`. The local factory checks it in code and overrides MERGE to ESCALATE; the /ship flow labels `risk:escalation` and `/shipping` waits for a “yes”.", k: "prompt",
+    b: "In the local factory a script enforces it. In the /ship flow it is only an instruction in the skill; the real backstop is the production approval gate." },
+  { t: "The local factory's validation gate", m: "`factory.py` runs the `validate` commands after each build; on failure the job goes back to the builder and no reviewer runs.", k: "script",
+    b: "Applies only to `factory.py`, not to the /ship flow." },
+  { t: "The verifier is not the author of the code", m: "The `/shipping` skill spawns a fresh subagent. `pr_status.py` reads the `ship-verdict` comment and compares `patch-id`.", k: "prompt",
+    b: "No machine checks who posted the verdict comment." },
+  { t: "Babysit never merges, rebases or force-pushes", m: "A rule in the `/babysit` skill; `pr_status.py` only reads and stops at `ready`.", k: "prompt",
+    b: "If the token can merge, technically it still could." },
+  { t: "Stop and wait for you after grilling and after slicing tickets", m: "A rule in `/grill-with-docs` and `/to-tickets`.", k: "prompt",
+    b: "Nothing stops Claude from moving on." },
+];
+
+const LABELS = {
+  cols: [
+    { h: "Incoming", items: ["needs-triage", "needs-info", "ready-for-human", "wontfix"] },
+    { h: "Ready", items: ["ready-for-agent"] },
+    { h: "In progress", items: ["in-progress"] },
+    { h: "PR open", items: ["pr-open"] },
+    { h: "Merged", items: ["merged"] },
+    { h: "In production", items: ["deployed"] },
+  ],
+  items: {
+    "needs-triage": { who: "The issue form sets it on creation; or `/triage`.", mean: "A new issue that nobody has evaluated yet.", next: ["needs-info", "ready-for-agent", "ready-for-human", "wontfix"] },
+    "needs-info": { who: "`/triage`.", mean: "Waiting for the reporter to answer. When they do, it goes back to `needs-triage`.", next: ["needs-triage"] },
+    "ready-for-human": { who: "`/triage`, or `/ship` when it has to hand over.", mean: "Needs a person: it involves judgement, access or a design decision an agent should not make alone.", next: [] },
+    "wontfix": { who: "`/triage`.", mean: "Will not be done. The issue is closed with an explanation; a rejected request is also recorded in `.out-of-scope/`.", next: [] },
+    "ready-for-agent": { who: "`/to-spec`, `/to-tickets` (set automatically), or `/triage`.", mean: "Clear enough for an agent to work without asking. The condition to start `/feature`: no open blocker.", next: ["in-progress"] },
+    "in-progress": { who: "`/feature` when it claims the ticket.", mean: "A person or agent has claimed the ticket; nobody else may start it.", next: ["pr-open"] },
+    "pr-open": { virtual: true, name: "PR open", who: "`/opening-a-pr`.", mean: "Not a label: it is the state of the PR. `/babysit` works here until the PR is `ready`.", next: ["merged"] },
+    "merged": { virtual: true, name: "Merged", who: "`/shipping`.", mean: "Not a label: the PR was squash-merged and the ticket closed itself through `Closes #n`.", next: ["deployed"] },
+    "deployed": { virtual: true, name: "Deployed", who: "`/deploy`, after the reviewer clicks Approve.", mean: "Not a label: the deployment in the `github-pages` environment finished and passed its smoke test.", next: [] },
+  },
+  others: [
+    { n: "risk:escalation", d: "Set by `/to-spec`, `/to-tickets`, `/feature` and `/shipping` when the change touches the `escalateOn` list. `/shipping` merges only when you say a clear “yes”." },
+    { n: "claude:implement", d: "You add it to a `ready-for-agent` ticket so the GitHub Action runs `/feature`." },
+    { n: "claude:review", d: "You add it to a PR so the Action runs an independent verifier." },
+    { n: "bug / enhancement", d: "The issue's category: the issue forms and `/triage` set it." },
+  ],
+};
+
+const SETUP = {
+  install: "curl -fsSL https://raw.githubusercontent.com/ngoluuduythai/ai-software-factory/main/scripts/install.sh | bash\n# restart Claude Code, then once in each repo:\ncd your-repo && ~/.claude/ship/bin/ship-init",
+  once: "git clone https://github.com/ngoluuduythai/ai-software-factory\ncd ai-software-factory\ngh auth login\nscripts/setup-github.sh --dry-run   # see what it would change\nscripts/setup-github.sh --protect   # labels, squash-only, Pages, environment, protect main, hook",
+  action: "claude setup-token\ngh secret set CLAUDE_CODE_OAUTH_TOKEN",
+  factory: "python3 scripts/factory.py new --dry-run \"Add a 404 page\"   # simulated, no tokens\npython3 scripts/factory.py new \"Add a 404 page\"              # for real, via claude -p\npython3 scripts/factory.py status\npython3 scripts/factory.py approve 001\npython3 scripts/factory.py serve   # dashboard: http://localhost:8000/dashboard.html",
+  helpers: "python3 scripts/pr_status.py 42 --watch\npython3 scripts/smoke_test.py --serve demo-site\npython3 -m pytest tests -q",
+};
+const CMDS = [
+  ["/ship <request>", "Run the whole chain from the start."],
+  ["/ship #12", "Resume unfinished work, based on labels and PRs."],
+  ["/ship --auto …", "Pre-approve “landing” a PR without risk:escalation."],
+  ["/grill-with-docs", "Get grilled about an idea; results go into GLOSSARY.md and ADRs."],
+  ["/triage", "Handle newly arrived issues or bug reports."],
+  ["/feature #21", "Build one ticket until there is a PR."],
+  ["/babysit 42", "Follow a PR to “ready”, without merging."],
+  ["/shipping", "Independent verifier, then squash-merge."],
+  ["/deploy", "Follow a deploy, check the release, roll back if it breaks."],
+  ["/commit", "Commit by the standard."],
+];
+
+/* ---------------------------------------------------------------- helpers */
+const $ = (sel, root = document) => root.querySelector(sel);
+const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const fmt = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
+const chip = (cls, text) => `<span class="chip ${cls}">${esc(text)}</span>`;
+const kindChip = k => chip("k-" + k, KIND[k]);
+const srcChip = s => chip("src", SRC[s]);
+
+const state = { tab: "flow", part: "grill-with-docs", pf: "all", rf: "all", step: 0, label: "needs-triage" };
+const TABS = [
+  ["flow", "The big flow"], ["parts", "Components"], ["rules", "Who enforces"], ["labels", "Labels & states"], ["start", "Install & use"],
+];
+
+/* ---------------------------------------------------------------- tabs */
+function renderTabs() {
+  $("#tabs").innerHTML = TABS.map(([id, label]) =>
+    `<button class="tab" role="tab" id="tab-${id}" data-tab="${id}" aria-selected="${state.tab === id}" aria-controls="panel-${id}" tabindex="${state.tab === id ? 0 : -1}">${esc(label)}</button>`).join("");
+}
+
+/* ---------------------------------------------------------------- flow */
+function nodeHtml(p) {
+  const tags = (p.tags || []).map(t => `<span class="tag" role="button" tabindex="0" data-go="${t}">/${esc(t)}</span>`).join("");
+  return `<button type="button" class="node" data-go="${p.id}">
+      <span class="node-top"><span class="num">${p.step}</span><span><span class="cmd">${esc(p.cmd)}</span><span class="name">${esc(p.name)}</span></span></span>
+      <p class="desc">${esc(p.short || "")}</p>
+    </button>${tags ? `<div class="tags" style="padding:0 14px 10px">${tags}</div>` : ""}${p.gateShort ? `<div class="gate"><span class="diamond"></span><span><b>Gate:</b> ${esc(p.gateShort)}</span></div>` : ""}`;
+}
+function laneHtml(phase, ids, extra = "") {
+  const ph = PHASES[phase];
+  return `<div class="lane p-${phase}"><div class="lane-head"><h3>${esc(ph.name)}</h3><p>${esc(ph.who)}</p></div>${ids.map(id => nodeHtml(BY_ID[id])).join("")}${extra}</div>`;
+}
+function renderFlow() {
+  const side = `<button type="button" class="side" data-go="triage"><b>An issue from outside?</b> Run <code>/triage</code> to sort it. Anything clear enough jumps straight to step 4.</button>`;
+  $("#panel-flow").innerHTML = `
+    <h2 class="section-title">One request, eight steps</h2>
+    <p class="sub">Three stages, eight steps numbered in the order they run. The <span class="diamond" style="vertical-align:middle"></span> marks are where the line stops and waits for a human. Click any step for the details.</p>
+    <div class="lanes">
+      ${laneHtml("define", ["grill-with-docs", "to-spec", "to-tickets"], side)}
+      <div class="lane-arrow" aria-hidden="true"><span class="ah">→</span><span class="av">↓</span></div>
+      ${laneHtml("build", ["feature", "opening-a-pr", "babysit"])}
+      <div class="lane-arrow" aria-hidden="true"><span class="ah">→</span><span class="av">↓</span></div>
+      ${laneHtml("land", ["shipping", "deploy"])}
+    </div>
+    <div class="legend">
+      <span><span class="diamond"></span> Gate: stops for a human</span>
+      <span><span class="tag">/tdd</span> A sub-skill that runs inside a step</span>
+      <span>Stage colours only group the steps</span>
+    </div>
+    <div class="walk" id="walk"></div>`;
+  renderWalk();
+}
+function renderWalk() {
+  const s = WALK[state.step], p = BY_ID[s.id];
+  const list = items => `<ul>${items.map(i => `<li>${fmt(i)}</li>`).join("")}</ul>`;
+  $("#walk").innerHTML = `
+    <h2 class="section-title">A worked example: “Add a 404 page”</h2>
+    <p class="sub">Each step shows what you see, what Claude does, and what appears on GitHub. The issue, PR and version numbers in the example are made up for illustration.</p>
+    <div class="steps" role="group" aria-label="Steps of the example">
+      ${WALK.map((w, i) => { const q = BY_ID[w.id]; return `<button type="button" class="step-btn p-${q.phase}" data-step="${i}" ${i === state.step ? 'aria-current="step"' : ""}><span class="num">${i + 1}</span>${esc(w.title)}</button>`; }).join("")}
+    </div>
+    <div class="walk-card p-${p.phase}">
+      <h3>Step ${state.step + 1}: ${esc(s.title)} <span class="mono" style="color:var(--c);font-weight:500;font-size:15px">${esc(p.cmd)}</span></h3>
+      <div class="walk-grid">
+        <div><h4>You</h4><p>${fmt(s.you)}</p></div>
+        <div><h4>Claude does</h4>${list(s.claude)}</div>
+        <div><h4>On GitHub</h4>${list(s.gh)}</div>
+      </div>
+      ${s.gate ? `<div class="walk-gate"><span class="diamond"></span><span><b>Waits for:</b> ${fmt(s.gate)}</span></div>` : ""}
+      <div class="walk-nav">
+        <button type="button" class="btn" data-walk="-1" ${state.step === 0 ? "disabled" : ""}>Previous step</button>
+        <button type="button" class="btn" data-walk="1" ${state.step === WALK.length - 1 ? "disabled" : ""}>Next step</button>
+        <button type="button" class="btn link" data-go="${p.id}">See the details of ${esc(p.cmd)}</button>
+      </div>
+    </div>`;
+}
+
+/* ---------------------------------------------------------------- parts */
+const GROUPS = ["define", "build", "land", "infra"];
+function renderParts() {
+  const visible = PARTS.filter(p => state.pf === "all" || p.phase === state.pf);
+  if (!visible.some(p => p.id === state.part) && visible.length) state.part = visible[0].id;
+  const filters = [["all", "All"], ...GROUPS.map(g => [g, PHASES[g].name])];
+  const list = GROUPS.map(g => {
+    const items = visible.filter(p => p.phase === g);
+    if (!items.length) return "";
+    return `<div class="pgroup p-${g}"><div class="pgroup-title">${esc(PHASES[g].name)}</div>${items.map(p =>
+      `<button type="button" class="pitem p-${p.phase}" data-part="${p.id}" aria-current="${p.id === state.part}"><span class="mono">${p.step ? p.step + ". " : ""}${esc(p.cmd)}</span>${p.inside ? `<span class="inside">${esc(p.inside)}</span>` : ""}</button>`).join("")}</div>`;
+  }).join("");
+  $("#panel-parts").innerHTML = `
+    <h2 class="section-title">Components</h2>
+    <p class="sub">${PARTS.length} components: the eight main steps, their sub-skills, and the GitHub infrastructure. Each page says what it does, what goes in and out, who it waits for and, most importantly, <b>who enforces its rules</b>.</p>
+    <div class="filters" role="group" aria-label="Filter by stage">${filters.map(([id, l]) => `<button type="button" class="fchip" data-pf="${id}" aria-pressed="${state.pf === id}">${esc(l)}</button>`).join("")}</div>
+    <div class="parts"><nav class="plist" aria-label="List of components">${list}</nav><div id="detail"></div></div>`;
+  renderDetail();
+}
+function renderDetail() {
+  const p = BY_ID[state.part];
+  if (!p) return;
+  const kind = p.kind ? `<div><h4>Who enforces it</h4><div class="enf">${kindChip(p.kind)}<p>${fmt(p.enf)}</p></div></div>` : "";
+  $("#detail").innerHTML = `<article class="detail p-${p.phase}">
+    <div class="detail-head">
+      <div class="cmdline"><span class="mono">${esc(p.cmd)}</span><button type="button" class="copy" data-copy="${esc(p.cmd)}">Copy</button></div>
+      <h2>${p.step ? `Step ${p.step}: ` : ""}${esc(p.name)}</h2>
+      <div class="chips">${chip("", PHASES[p.phase].name)}${srcChip(p.src)}${p.kind ? kindChip(p.kind) : ""}${p.inside ? chip("src", p.inside) : ""}</div>
+    </div>
+    <div class="detail-body">
+      <p>${fmt(p.what)}</p>
+      ${p.steps && p.steps.length ? `<div><h4>How it runs</h4><ol>${p.steps.map(s => `<li>${fmt(s)}</li>`).join("")}</ol></div>` : ""}
+      ${p.inp || p.out ? `<div class="io"><div><h4>In</h4>${fmt(p.inp)}</div><div><h4>Out</h4>${fmt(p.out)}</div></div>` : ""}
+      ${p.gate ? `<div class="callout gate-c"><span class="diamond"></span><div><h4 style="margin:0 0 2px">Gate: stops for a human</h4>${fmt(p.gate)}</div></div>` : ""}
+      ${kind}
+      ${p.solo ? `<div><h4>Use it on its own</h4><p>${fmt(p.solo)}</p></div>` : ""}
+      ${p.avoid && p.avoid.length ? `<div><h4>Must not</h4><ul>${p.avoid.map(a => `<li>${fmt(a)}</li>`).join("")}</ul></div>` : ""}
+    </div></article>`;
+}
+
+/* ---------------------------------------------------------------- rules */
+function renderRules() {
+  const counts = { all: RULES.length };
+  Object.keys(KIND).forEach(k => counts[k] = RULES.filter(r => r.k === k).length);
+  const rows = RULES.filter(r => state.rf === "all" || r.k === state.rf);
+  $("#panel-rules").innerHTML = `
+    <h2 class="section-title">Who enforces the rules: GitHub, a script, or just a reminder?</h2>
+    <p class="sub">Every “rule” in this flow is one of three kinds, and they differ a lot in how firm they are. Knowing which kind tells you what to trust.</p>
+    <div class="summary">
+      ${Object.keys(KIND).map(k => `<p>${kindChip(k)} ${esc(KIND_HELP[k])}</p>`).join("")}
+      <p class="note" style="margin-top:6px">The “GitHub enforces” rules only take effect after you run <code>scripts/setup-github.sh</code>.</p>
+    </div>
+    <div class="filters" role="group" aria-label="Filter by kind">
+      <button type="button" class="fchip" data-rf="all" aria-pressed="${state.rf === "all"}">All (${counts.all})</button>
+      ${Object.keys(KIND).map(k => `<button type="button" class="fchip" data-rf="${k}" aria-pressed="${state.rf === k}">${esc(KIND[k])} (${counts[k]})</button>`).join("")}
+    </div>
+    <div class="rule-head"><span>Rule</span><span>Mechanism</span><span>Who enforces it, and can it be bypassed</span></div>
+    ${rows.map(r => `<div class="rule">
+      <div><h3>${fmt(r.t)}</h3></div>
+      <div><div class="col-h">Mechanism</div><p>${fmt(r.m)}</p></div>
+      <div><div class="col-h">Who enforces it, and can it be bypassed</div><p>${kindChip(r.k)}</p><p style="margin-top:6px">${fmt(r.b)}</p></div>
+    </div>`).join("")}`;
+}
+
+/* ---------------------------------------------------------------- labels */
+function renderLabels() {
+  const sel = LABELS.items[state.label];
+  const nextSet = new Set(sel.next);
+  const btn = id => {
+    const it = LABELS.items[id];
+    return `<button type="button" class="lbl ${it.virtual ? "virtual" : ""} ${nextSet.has(id) ? "next" : ""}" data-label="${id}" aria-pressed="${id === state.label}">${esc(it.virtual ? it.name : id)}</button>`;
+  };
+  const name = sel.virtual ? sel.name : state.label;
+  $("#panel-labels").innerHTML = `
+    <h2 class="section-title">One state machine from issue to production</h2>
+    <p class="sub">GitHub holds the state, so any Claude session (or the GitHub Action) can pick the work up. Click a state to see who sets it and where it can go next. The heavy outline marks the next steps.</p>
+    <div class="lcols">${LABELS.cols.map(c => `<div class="lcol"><h3>${esc(c.h)}</h3>${c.items.map(btn).join("")}</div>`).join("")}</div>
+    <div class="ldetail" aria-live="polite">
+      <h3 class="mono" style="font-size:18px">${esc(name)}</h3>
+      <p>${fmt(sel.mean)}</p>
+      <p><b>Set by:</b> ${fmt(sel.who)}</p>
+      <p><b>Can move to:</b> ${sel.next.length ? sel.next.map(n => `<code>${esc(LABELS.items[n].virtual ? LABELS.items[n].name : n)}</code>`).join(" ") : "nowhere: this is an end point, a person takes it from here or the issue is closed."}</p>
+    </div>
+    <h2 class="section-title" style="margin-top:28px">Labels outside the chain</h2>
+    <div class="others">${LABELS.others.map(o => `<div class="lbl"><span>${esc(o.n)}</span><small>${fmt(o.d)}</small></div>`).join("")}</div>
+    <p class="note" style="margin-top:12px">Labels are created by <code>scripts/setup-github.sh</code> and <code>ship-init</code> from <code>scripts/labels.txt</code>. Tickets made by <code>/to-spec</code> and <code>/to-tickets</code> start directly at <code>ready-for-agent</code>; <code>/triage</code> is only for issues that arrive raw.</p>`;
+}
+
+/* ---------------------------------------------------------------- start */
+const codeBlock = txt => `<div class="codeblock"><pre>${esc(txt)}</pre><button type="button" class="copy" data-copy="${esc(txt)}">Copy</button></div>`;
+function renderStart() {
+  $("#panel-start").innerHTML = `
+    <h2 class="section-title">Install & use</h2>
+    <p class="sub">The same flow runs three ways: inside Claude Code in a terminal, on GitHub through the Action, or as the local factory loop.</p>
+    <div class="blocks">
+      <div class="block"><h3>1. Install once, for every repo</h3>${codeBlock(SETUP.install)}
+        <p class="note">Installs 17 skills, 7 subagents and the helpers into <code>~/.claude</code>. Add <code>--dry-run</code> to preview or <code>--uninstall</code> to remove it; run it again to update. <code>ship-init</code> sets up one repo: labels, <code>docs/agents/*</code>, commitlint and the commit hook. It never overwrites a file and never commits. Needs <code>git</code>, <code>gh</code> and Python 3.10+; Node only for commitlint (without it a Python fallback applies).</p></div>
+      <div class="block"><h3>2. Daily commands (inside Claude Code)</h3><div class="tablewrap"><table class="cmds"><tbody>${CMDS.map(([c, d]) => `<tr><td>${esc(c)}</td><td>${esc(d)}</td></tr>`).join("")}</tbody></table></div></div>
+      <div class="block"><h3>3. Configure GitHub (admin, per repo)</h3>${codeBlock(SETUP.once)}
+        <p class="note">Creates labels, squash-only merges, Pages, the <code>github-pages</code> environment with you as required reviewer, and branch protection. Required reviewers on environments need a public repo or a paid plan.</p></div>
+      <div class="block"><h3>4. Run it on GitHub, no terminal</h3>
+        <p>Add one secret once, then install the Claude GitHub App (<code>/install-github-app</code> in Claude Code):</p>${codeBlock(SETUP.action)}
+        <p>Then label a <code>ready-for-agent</code> ticket <code>claude:implement</code>. You are still the one who merges and approves production.</p>
+        <p class="warn">Not yet run with a token. The review job currently runs on every newly opened PR, which uses subscription quota; it can be changed to run only when <code>claude:review</code> is added.</p></div>
+      <div class="block"><h3>5. The local factory loop</h3>${codeBlock(SETUP.factory)}
+        <p class="note">The loop: specwriter → builder → validation gate → four reviewers in parallel → approver → merge or hand to a human. It does not need GitHub.</p></div>
+      <div class="block"><h3>6. Helper commands</h3>${codeBlock(SETUP.helpers)}</div>
+      <div class="block"><h3>7. Using it in another repo</h3>
+        <p>After the install, run <code>ship-init</code> in that repo and open <code>docs/agents/ship.md</code>: it holds the validation commands (detected from <code>package.json</code>, pytest, <code>Makefile</code>, <code>go.mod</code> or <code>Cargo.toml</code>), the escalation list and the production environment.</p>
+        <p>Not installed globally, because they are per-repo choices: <code>/factory</code>, the CI and deploy workflows, branch protection and the production environment. <code>ship-init --with-release</code> adds the release workflow.</p></div>
+    </div>
+    <p class="warn" style="margin-top:20px">Already run for real on GitHub: CI, commitlint and Release on the first two PRs. Not yet run for real: a live factory job through <code>claude -p</code>, the Pages deploy with its approval step, <code>claude.yml</code> with a token, and Claude Code loading the installed skills from a real <code>~/.claude</code>.</p>`;
+}
+
+/* ---------------------------------------------------------------- routing + events */
+function show() {
+  TABS.forEach(([id]) => { $("#panel-" + id).hidden = id !== state.tab; });
+  renderTabs();
+}
+function route() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h.startsWith("parts-") && BY_ID[h.slice(6)]) { state.tab = "parts"; state.part = h.slice(6); state.pf = "all"; }
+  else if (TABS.some(([id]) => id === h)) state.tab = h;
+  else state.tab = "flow";
+  if (state.tab === "parts") renderParts();
+  show();
+}
+function nav(h) {
+  if (location.hash === "#" + h) route(); else location.hash = h;
+  window.scrollTo({ top: 0 });
+}
+async function copyText(text, btn) {
+  const old = btn.textContent;
+  try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; }
+  catch (e) {
+    const pre = btn.parentElement.querySelector("pre") || btn.parentElement.querySelector(".mono");
+    if (pre) { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+    btn.textContent = "Press Ctrl+C";
+  }
+  setTimeout(() => { btn.textContent = old; }, 1600);
+}
+document.addEventListener("click", e => {
+  const t = e.target;
+  let el;
+  if ((el = t.closest("[data-copy]"))) return copyText(el.dataset.copy, el);
+  if ((el = t.closest("[data-go]"))) return nav("parts-" + el.dataset.go);
+  if ((el = t.closest("[data-tab]"))) return nav(el.dataset.tab);
+  if ((el = t.closest("[data-part]"))) { state.part = el.dataset.part; try { history.replaceState(null, "", "#parts-" + state.part); } catch (err) { /* hash is optional */ } renderParts(); const d = $("#detail"); if (matchMedia("(max-width:820px)").matches) d.scrollIntoView({ block: "start" }); return; }
+  if ((el = t.closest("[data-pf]"))) { state.pf = el.dataset.pf; return renderParts(); }
+  if ((el = t.closest("[data-rf]"))) { state.rf = el.dataset.rf; return renderRules(); }
+  if ((el = t.closest("[data-label]"))) { state.label = el.dataset.label; return renderLabels(); }
+  if ((el = t.closest("[data-step]"))) { state.step = +el.dataset.step; return renderWalk(); }
+  if ((el = t.closest("[data-walk]"))) { state.step = Math.min(WALK.length - 1, Math.max(0, state.step + +el.dataset.walk)); return renderWalk(); }
+});
+document.addEventListener("keydown", e => {
+  const tag = e.target.closest && e.target.closest(".tag[data-go]");
+  if (tag && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); nav("parts-" + tag.dataset.go); }
+  if (e.target.matches && e.target.matches(".tab") && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+    const i = TABS.findIndex(([id]) => id === state.tab);
+    const j = (i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length;
+    nav(TABS[j][0]);
+    setTimeout(() => $("#tab-" + TABS[j][0]).focus(), 0);
+  }
+});
+window.addEventListener("hashchange", route);
+
+renderFlow(); renderRules(); renderLabels(); renderStart(); renderParts();
+route();
+</script>
+
+</body>
+</html>
