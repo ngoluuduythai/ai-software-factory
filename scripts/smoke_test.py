@@ -29,6 +29,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from pathlib import Path
 
 USER_AGENT = "factory-smoke-test/1.0"
 
@@ -101,6 +102,19 @@ def serve(directory: str):
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args) -> None:  # keep test output readable
         pass
+
+    def send_error(self, code, message=None, explain=None):
+        """Answer a missing path with the site's 404.html, as GitHub Pages does."""
+        page = Path(self.directory) / "404.html"
+        if code != 404 or not page.is_file():
+            return super().send_error(code, message, explain)
+        body = page.read_bytes()
+        self.send_response(404)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
 
 def run(base: str, expect_404_page: bool, retries: int, delay: float) -> int:
