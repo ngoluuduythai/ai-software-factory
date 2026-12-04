@@ -10,7 +10,7 @@ Commands that must pass before a PR opens and before it lands. One per line.
 ```bash
 python3 -m pytest tests -q
 python3 scripts/validate_site.py demo-site
-python3 scripts/smoke_test.py --serve demo-site
+python3 scripts/smoke_test.py --serve demo-site --expect-404-page
 ```
 
 ## Escalation

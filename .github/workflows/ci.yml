@@ -33,7 +33,7 @@ jobs:
       - name: Validate the demo site
         run: python scripts/validate_site.py demo-site
       - name: Smoke-test the site over HTTP
-        run: python scripts/smoke_test.py --serve demo-site
+        run: python scripts/smoke_test.py --serve demo-site --expect-404-page
 
   conventions:
     name: Conventional Commits
