@@ -11,6 +11,11 @@ name: Claude
 # or ANTHROPIC_API_KEY. Without one (or on a fork PR) the jobs skip with a notice
 # instead of failing. See docs/WORKFLOW.md.
 on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Ticket number to build (set by pick-next.yml)
+        required: true
   issues:
     types: [labeled]
   pull_request:
@@ -28,12 +33,12 @@ permissions:
   id-token: write
 
 concurrency:
-  group: claude-${{ github.event.issue.number || github.event.pull_request.number }}
+  group: claude-${{ github.event.issue.number || github.event.pull_request.number || inputs.issue }}
   cancel-in-progress: false
 
 jobs:
   implement:
-    if: github.event_name == 'issues' && github.event.label.name == 'claude:implement'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && github.event.label.name == 'claude:implement')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -61,9 +66,9 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           prompt: |
-            Run /feature ${{ github.event.issue.number }} in this repository, then /opening-a-pr,
+            Run /feature ${{ github.event.issue.number || inputs.issue }} in this repository, then /opening-a-pr,
             then /babysit in drive mode. Follow each skill exactly: tests first, commits that pass
-            commitlint, a ready PR whose body says "Closes #${{ github.event.issue.number }}".
+            commitlint, a ready PR whose body says "Closes #${{ github.event.issue.number || inputs.issue }}".
             Do not merge anything.
           claude_args: >-
             --max-turns 120

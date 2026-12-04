@@ -1,0 +1,41 @@
+name: Pick next ticket
+
+# When a ticket lands (issue closed, or a PR merged), pick the next
+# `ready-for-agent` ticket with no open blockers and start /feature on it.
+# Opt in with the repository variable AUTO_PICK=true (off by default).
+# It only starts builds: merging and production deploys still need a human.
+on:
+  issues:
+    types: [closed]
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+  actions: write
+
+concurrency:
+  group: pick-next
+  cancel-in-progress: false
+
+jobs:
+  pick:
+    if: vars.AUTO_PICK == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.merged)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick and start
+        run: |
+          n=$(python3 scripts/pick_next.py --repo "$GITHUB_REPOSITORY")
+          if [ -z "$n" ]; then
+            echo "::notice::No eligible ready-for-agent ticket (none ready, blocked, or one already in progress)."
+            exit 0
+          fi
+          echo "Next ticket: #$n"
+          # workflow_dispatch is the one event a GITHUB_TOKEN may use to start another workflow.
+          gh workflow run claude.yml --repo "$GITHUB_REPOSITORY" -f issue="$n"

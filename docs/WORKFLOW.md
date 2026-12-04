@@ -84,7 +84,13 @@ GitHub Action:
    with the `claude:review` label.
 3. `@claude <instruction>` in a comment steers it (owners, members and
    collaborators only).
-4. **You land it** (Merge button, or `/shipping` in a terminal), then
+4. **Auto-pick (opt in).** Set the repo variable `AUTO_PICK=true`
+   (`gh variable set AUTO_PICK -b true`). When a ticket closes or a PR merges,
+   `pick-next.yml` runs `scripts/pick_next.py`: the lowest-numbered open
+   `ready-for-agent` ticket with no open blocker, and only if nothing is
+   `in-progress`. It starts `claude.yml` for it, so tickets are built one after
+   another. Merging and the production approval stay human.
+5. **You land it** (Merge button, or `/shipping` in a terminal), then
    **approve the production deployment**. Release and issue closing follow.
 
 ## Install once, use in every repo
