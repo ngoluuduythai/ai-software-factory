@@ -193,6 +193,10 @@ def test_smoke_test_passes_on_demo_site():
     assert smoke_test.main(["--serve", str(ROOT / "demo-site")]) == 0
 
 
+def test_demo_site_serves_its_own_404_page():
+    assert smoke_test.main(["--serve", str(ROOT / "demo-site"), "--expect-404-page"]) == 0
+
+
 def test_smoke_test_catches_unpaywalled_video_and_missing_asset(tmp_path, capsys):
     site = tmp_path / "site"
     shutil.copytree(ROOT / "demo-site", site)
@@ -212,38 +216,13 @@ def test_smoke_test_unreachable_host_fails_fast(capsys):
 
 
 def test_smoke_test_expect_404_page_like_github_pages(tmp_path):
-    """GitHub Pages answers unknown paths with 404.html and status 404."""
-    import functools
-    import http.server
-    import threading
-    sys.path.insert(0, str(ROOT / "scripts"))
-    import factory
-
+    """GitHub Pages answers unknown paths with 404.html and status 404; so does --serve."""
     site = tmp_path / "site"
     shutil.copytree(ROOT / "demo-site", site)
-
-    class PagesHandler(smoke_test.QuietHandler):
-        def send_error(self, code, message=None, explain=None):
-            page = site / "404.html"
-            if code != 404 or not page.exists():
-                return super().send_error(code, message, explain)
-            body = page.read_bytes()
-            self.send_response(404)
-            self.send_header("Content-Type", "text/html")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-    server = http.server.ThreadingHTTPServer(
-        ("127.0.0.1", 0), functools.partial(PagesHandler, directory=str(site)))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    base = f"http://127.0.0.1:{server.server_address[1]}/"
-    try:
-        # Without a 404 page the host's generic "File not found" page does not count.
-        errors = smoke_test.check_site(base, expect_404_page=True)
-        assert errors == ["the 404 response is not the site's own 'not found' page"]
-        (site / "404.html").write_text(factory.NOT_FOUND_HTML)
+    (site / "404.html").unlink()
+    with smoke_test.serve(str(site)) as base:
+        # Without a 404 page the server's generic "File not found" page does not count.
+        assert smoke_test.check_site(base, expect_404_page=True) == [
+            "the 404 response is not the site's own 'not found' page"]
+        (site / "404.html").write_text((ROOT / "demo-site" / "404.html").read_text())
         assert smoke_test.check_site(base, expect_404_page=True) == []
-    finally:
-        server.shutdown()
-        server.server_close()
