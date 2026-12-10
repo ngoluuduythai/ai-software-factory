@@ -864,7 +864,7 @@ function renderStart() {
         <p>After step 1, open <code>docs/agents/ship.md</code> in that repo: setup, validation, preview, escalation and production, detected from <code>package.json</code>, lockfiles, <code>pyproject.toml</code>, <code>go.mod</code>, <code>Cargo.toml</code>, <code>vercel.json</code>, <code>netlify.toml</code> or a deploy workflow. Fill in the live URL.</p>
         <p>Not installed, because they are per-repo choices: <code>/factory</code>, CI, branch protection and environments. <code>--release</code> adds the release workflow, <code>--hooks</code> a commit hook.</p></div>
     </div>
-    <p class="warn" style="margin-top:20px">Already run for real on GitHub: CI, commitlint and Release on the first two PRs. Not yet run for real: a live factory job through <code>claude -p</code>, the Pages deploy with its approval step, <code>claude.yml</code> with a token, and Claude Code loading the installed skills from a real <code>~/.claude</code>.</p>`;
+    <p class="warn" style="margin-top:20px">Already run for real on GitHub: CI, commitlint and Release on the first two PRs. Not yet run for real: a live factory job through <code>claude -p</code>, the Pages deploy with its approval step, and <code>claude.yml</code> with a token. The installer was run for real with <code>npx github:…</code> on a fresh Next.js app: detection, validation, preview and a browser check all worked.</p>`;
 }
 
 /* ---------------------------------------------------------------- routing + events */
