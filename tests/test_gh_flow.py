@@ -1,4 +1,4 @@
-"""Tests for the delivery-workflow helpers: scripts/gh_flow.py and scripts/smoke_test.py."""
+"""Tests for the delivery-workflow helpers: .claude/ship/gh_flow.py and scripts/smoke_test.py."""
 import json
 import os
 import shutil
@@ -10,6 +10,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / ".claude" / "ship"))
 
 import gh_flow  # noqa: E402
 import smoke_test  # noqa: E402

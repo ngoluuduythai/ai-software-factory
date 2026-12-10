@@ -1,4 +1,4 @@
-"""Tests for scripts/pr_status.py: the babysit/shipping decision order, offline."""
+"""Tests for .claude/ship/pr_status.py: the babysit/shipping decision order, offline."""
 import subprocess
 import sys
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / ".claude" / "ship"))
 
 import pr_status  # noqa: E402
 

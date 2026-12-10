@@ -33,7 +33,7 @@ while IFS='|' read -r name color description; do
   [ -z "$name" ] && continue
   run gh label create "$name" --color "$color" --description "$description" --force >/dev/null
   echo "  label $name"
-done < "$(dirname "$0")/labels.txt"
+done < "$(dirname "$0")/../.claude/ship/labels.txt"
 
 # --- Merge settings: squash only, PR title becomes the commit ----------------
 run gh api -X PATCH "repos/$REPO" \

@@ -1,6 +1,6 @@
 // Commit and PR-title rules: Conventional Commits, checked by commitlint.
 // Used by .githooks/commit-msg, the CI "Conventional Commits" job and the
-// /commit, /opening-a-pr skills. scripts/gh_flow.py lint-commit is an offline
+// /commit, /opening-a-pr skills. .claude/ship/gh_flow.py lint-commit is an offline
 // fallback with the same rules (tests/test_commitlint.py keeps them in sync).
 const NOT_PAST_TENSE = new Set(['embed', 'speed', 'shred', 'bring', 'string', 'spring', 'swing', 'unembed']);
 

@@ -6,10 +6,10 @@ A small port of the decision order in pstack's `watch-pr` policy
 threads, then CI, then the merge gates. Used by /babysit and /shipping.
 
 Usage:
-    python3 scripts/pr_status.py 42                # one status pass (babysit `check` mode)
-    python3 scripts/pr_status.py 42 --watch        # poll until CI settles (`drive` mode)
-    python3 scripts/pr_status.py 42 --json
-    python3 scripts/pr_status.py patch-id <base> <head>   # verdict still covers the code?
+    python3 .claude/ship/pr_status.py 42                # one status pass (babysit `check` mode)
+    python3 .claude/ship/pr_status.py 42 --watch        # poll until CI settles (`drive` mode)
+    python3 .claude/ship/pr_status.py 42 --json
+    python3 .claude/ship/pr_status.py patch-id <base> <head>   # verdict still covers the code?
 
 States, in the order they are checked:
 
