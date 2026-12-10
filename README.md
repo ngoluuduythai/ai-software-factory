@@ -10,6 +10,31 @@ and then either merges it into `main` or hands it to a human for review.
 All state is markdown files and one JSON board; a dashboard shows the
 whole system at a glance.
 
+## Use it in any repo: one command
+
+```bash
+cd your-repo
+npx github:ngoluuduythai/ai-software-factory
+```
+
+Then, in Claude Code in that repo: `/ship <what you want built>`.
+
+That one command, run inside any git repo (Node 18+; nothing to clone or install first):
+
+- copies the `/ship` skills, the builder and four reviewer subagents, and two small helper
+  scripts into the repo's `.claude/`, so they work for everyone who opens the repo in Claude
+  Code, on a laptop or on the web;
+- writes `docs/agents/ship.md` from what it finds: how to install dependencies, the
+  lint/test/build commands, how to start the app for a browser check, and how the repo deploys
+  (Vercel, Netlify, a GitHub Actions workflow, or nothing). Next.js, Vite, Astro, SvelteKit,
+  Nuxt, plain Node, Python, Go, Rust and static sites are recognised;
+- adds a short block to `AGENTS.md`/`CLAUDE.md` and creates the GitHub labels (with `gh`).
+
+It never commits and never overwrites your config. Run it again to update the skills.
+`--dry-run` previews, `uninstall` removes what it installed, `--hooks` adds a Conventional
+Commits commit hook, `--release` adds a semver release workflow. `/ship` then needs `gh`
+(logged in) and Python 3.10+ on the machine; the command tells you if either is missing.
+
 ## The loop
 
 ```
@@ -79,22 +104,11 @@ build   /feature → /opening-a-pr → /babysit                                 
 land    /shipping → /deploy                                                       pstack + GitHub environments
 ```
 
-Commits and PR titles are checked by **commitlint**; production deploys go
-through the `github-pages` **GitHub Actions environment**, which waits for a
+Commits and PR titles are Conventional Commits. In this repo production deploys
+go through the `github-pages` **GitHub Actions environment**, which waits for a
 human reviewer, then smoke-test the live site; a release is tagged from the
-commits. Set it up once with `scripts/setup-github.sh --protect`.
-
-## Install once, use everywhere
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/ngoluuduythai/ai-software-factory/main/scripts/install.sh | bash
-cd your-repo && ~/.claude/ship/bin/ship-init
-```
-
-The first line installs the skills into `~/.claude` (see
-[docs/WORKFLOW.md](docs/WORKFLOW.md#install-once-use-in-every-repo); `--dry-run`
-and `--uninstall` are supported). The second sets up one repo: labels,
-`docs/agents/*`, commitlint and its commit hook.
+commits. Set it up once with `scripts/setup-github.sh --protect`. Other repos
+deploy however they already do (`docs/agents/ship.md`, "Production").
 
 ## Diagrams
 
@@ -199,20 +213,21 @@ docs/DIAGRAMS.md            Every diagram, with timestamps
 docs/diagrams/              Mermaid redraws of the video's diagrams
 tests/test_factory.py       Unit, end-to-end dry-run and fake-CLI live-mode tests
 tests/fake_claude.py        A stand-in `claude` binary for the live-mode tests
-tests/test_gh_flow.py       Commit lint fallback, branch names, semver bump, changelog, smoke test
+tests/test_gh_flow.py       Commit lint, branch names, semver bump, changelog, smoke test
 tests/test_pr_status.py     The babysit/shipping decision order, verdicts, patch-id
 tests/test_commitlint.py    commitlint and the offline fallback agree
+tests/test_cli.py           The installer: detection, idempotence, uninstall, what the package ships
 .claude/skills/             factory, ship + the delivery skills (see docs/WORKFLOW.md)
-.claude/skills/_upstream/   Provenance and licenses of the vendored and ported skills
+bin/cli.mjs                 The installer: `npx github:ngoluuduythai/ai-software-factory`
+package.json                What the installer copies into other repos (its `files`)
+.claude/ship/               Helpers the skills call (installed with them), plus upstream licenses
 docs/agents/                Issue tracker, triage labels and domain-doc config for the skills
 .github/                    Issue forms, PR template, CI, Deploy, Release, Claude workflows
 commitlint.config.mjs       Commit rules (hook: git config core.hooksPath .githooks)
-scripts/gh_flow.py          Branch names, semver bump, changelog, offline commit lint
-scripts/pr_status.py        What a PR needs next (conflict / threads / CI / ready), patch-id
-scripts/smoke_test.py       HTTP smoke test, local (--serve) or live
-scripts/install.sh          Installs the skills, subagents and helpers into ~/.claude (--dry-run, --uninstall)
-scripts/ship-init.sh        Per-repo setup, installed as ~/.claude/ship/bin/ship-init
-scripts/labels.txt          The label vocabulary (shared by install, ship-init and setup-github.sh)
+.claude/ship/gh_flow.py     Branch names, semver bump, changelog, offline commit lint
+.claude/ship/pr_status.py   What a PR needs next (conflict / threads / CI / ready), patch-id
+.claude/ship/labels.txt     The label vocabulary (installer, /ship and setup-github.sh)
+scripts/smoke_test.py       HTTP smoke test of the demo site, local (--serve) or live
 scripts/setup-github.sh     Labels, squash-only merges, Pages, production environment, branch protection
 ```
 

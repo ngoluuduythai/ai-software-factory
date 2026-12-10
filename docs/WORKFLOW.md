@@ -7,10 +7,10 @@ sources, each used for the part it is strongest at:
 |---|---|---|
 | **Define** | [Matt Pocock's skills](https://github.com/mattpocock/skills) (vendored verbatim) | `grill-with-docs` (`grilling` + `domain-modeling`), `to-spec`, `to-tickets`, `triage`, `tdd` |
 | **Build and land** | [pstack](https://github.com/backnotprop/pstack) playbooks (ported to Claude Code + `gh`) | `feature`, `opening-a-pr`, `babysit`, `shipping` |
-| **Glue and production** | this repo | `ship`, `commit` (commitlint), `pr-review`, `test`, `deploy` (GitHub Actions environment) |
+| **Glue and production** | this repo | `ship`, `commit` (commitlint), `pr-review`, `test`, `deploy` (platform or GitHub Actions workflow) |
 
 What came from where, and what was changed, is in
-[`.claude/skills/_upstream/README.md`](../.claude/skills/_upstream/README.md).
+[`.claude/ship/upstream/README.md`](../.claude/ship/upstream/README.md).
 
 An interactive version of this page, with every component, who enforces each
 rule and the label state machine, is in [`ship-map.html`](ship-map.html). It is
@@ -60,7 +60,7 @@ flowchart TD
 | Ticket breakdown approved | `/to-tickets` quizzes you before publishing |
 | Commits and PR title are Conventional Commits | **commitlint** (`commitlint.config.mjs`) in `.githooks/commit-msg` and the CI job *Conventional Commits* |
 | Tests, site validity, the videos-stay-paywalled invariant | CI job *Tests and site checks* (required by branch protection) |
-| An agent never merges while babysitting | `/babysit` rules; `scripts/pr_status.py` stops at `ready` |
+| An agent never merges while babysitting | `/babysit` rules; `.claude/ship/pr_status.py` stops at `ready` |
 | Landing needs an independent verdict on the current code | `/shipping`: a verifier that did not write it posts PASS/FAIL; `pr_status.py patch-id` |
 | Risky changes need a human | `escalateOn` in `factory/config.json` → `risk:escalation` → explicit yes |
 | **Production needs a human** | **GitHub Actions environment `github-pages`**: required reviewer, `main` only |
@@ -87,34 +87,30 @@ GitHub Action:
 4. **You land it** (Merge button, or `/shipping` in a terminal), then
    **approve the production deployment**. Release and issue closing follow.
 
-## Install once, use in every repo
-
-One command installs the whole skill set into `~/.claude` (user level), so
-`/ship` and every step skill is available in any repo you open:
+## Use it in any repo: one command
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ngoluuduythai/ai-software-factory/main/scripts/install.sh | bash
+cd your-repo
+npx github:ngoluuduythai/ai-software-factory
 ```
 
-Or from a clone: `git clone https://github.com/ngoluuduythai/ai-software-factory && ai-software-factory/scripts/install.sh`.
-Read the script first if you prefer: it is `scripts/install.sh`. Then restart
-Claude Code and, once in each repo:
-
-```bash
-cd your-repo && ~/.claude/ship/bin/ship-init
-```
+It runs `bin/cli.mjs` straight from GitHub (Node 18+, nothing to clone) and
+sets up the repo you are in:
 
 | | What it does |
 |---|---|
-| `install.sh` | Copies 17 skills, 7 subagents and the helper scripts into `~/.claude`. Moves any file of yours at the same path to `~/.claude/ship/backup/`. Run it again to update. |
-| `install.sh --dry-run` | Shows what it would do, changes nothing. |
-| `install.sh --uninstall` | Removes exactly what it installed (and nothing else). |
-| `ship-init` | Per repo: GitHub labels, `docs/agents/*` (issue tracker, labels, domain, **`ship.md` with the repo's validation commands, escalation list and production environment**), the `## Agent skills` block in `CLAUDE.md`/`AGENTS.md`, commitlint config and the commit hook. `--with-release` adds the semver release workflow. It never overwrites a file and never commits. |
+| skills | Copies 17 skills to `.claude/skills/`, the builder and 4 reviewers to `.claude/agents/`, and `gh_flow.py`, `pr_status.py`, `labels.txt` to `.claude/ship/`. They live in the repo, so they work on the web and for every collaborator. A skill of yours with the same name is kept (`--force` replaces it). |
+| `docs/agents/ship.md` | Written from what it detects: setup (`npm ci`, `pnpm install`, `pip install`…), validation (lint, typecheck, test, build), preview (`npm run dev` → `http://localhost:3000`), escalation, production (`none`, `platform` such as Vercel/Netlify, or a `workflow`). |
+| `docs/agents/*.md` | Issue tracker, triage labels, domain docs. |
+| `AGENTS.md` / `CLAUDE.md` | A short `## Agent skills` block pointing at the config. |
+| GitHub labels | Created with `gh` when it is logged in (`--no-labels` skips; `/ship` creates them later). |
 
-Not installed globally, because they belong to one repo: `/factory` (needs
-that repo's `scripts/factory.py`), the CI and deploy workflows, branch
-protection and the production environment. Those are per-repo choices; see
-below for the ones this repo uses.
+It never overwrites a config file and never commits. Run it again to update
+the skills; `--dry-run` previews; `uninstall` removes what it installed.
+Opt-ins: `--hooks` (a Conventional Commits commit hook) and `--release` (a
+semver release workflow). Not installed: `/factory` (needs this repo's
+orchestrator), CI, branch protection and environments, which are per-repo
+choices; see below for the ones this repo uses.
 
 ## One-time setup of this repo
 
@@ -151,19 +147,16 @@ the reviewer on production only.
 ## Helpers
 
 ```bash
-python3 scripts/pr_status.py 42 [--watch] [--json]     # babysit: what does the PR need next?
-python3 scripts/pr_status.py patch-id origin/main <sha> # shipping: does the verdict still cover it?
-python3 scripts/gh_flow.py branch-name --issue 12 --title "Add a 404 page"
-python3 scripts/gh_flow.py bump && python3 scripts/gh_flow.py changelog
+python3 .claude/ship/pr_status.py 42 [--watch] [--json]     # babysit: what does the PR need next?
+python3 .claude/ship/pr_status.py patch-id origin/main <sha> # shipping: does the verdict still cover it?
+python3 .claude/ship/gh_flow.py branch-name --issue 12 --title "Add a 404 page"
+python3 .claude/ship/gh_flow.py bump && python3 .claude/ship/gh_flow.py changelog
 python3 scripts/smoke_test.py --serve demo-site
 python3 scripts/smoke_test.py https://<owner>.github.io/<repo>/ --expect-404-page
 ```
 
 ## Adapting it to another repo
 
-1. Run Matt Pocock's setup questions yourself, or edit `docs/agents/*.md`:
-   issue tracker, label names, domain doc layout.
-2. Change the validation commands (skills `feature`, `test`, `ci.yml`).
-3. Replace what `deploy.yml` publishes; keep the environment and the live
-   smoke test.
-4. Edit `escalateOn` in `factory/config.json`.
+Run the command above in it, then read `docs/agents/ship.md`: fill in the live
+URL, and correct anything the detection got wrong. That file is the only
+per-repo configuration the skills read.

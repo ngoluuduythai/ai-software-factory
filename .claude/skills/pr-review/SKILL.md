@@ -14,7 +14,7 @@ gh issue view <issue> --json title,body,comments     # the issue from "Closes #<
 ```
 
 Check out the PR branch (`gh pr checkout <pr>`) so reviewers can run things.
-Lint the title: `gh pr view <pr> --json title -q .title | npx --yes -p @commitlint/cli@21.2.4 -p @commitlint/config-conventional@21.2.4 commitlint`.
+Lint the title: `python3 .claude/ship/gh_flow.py lint-title "$(gh pr view <pr> --json title -q .title)"`.
 
 ## 2. Review four ways, in parallel
 
@@ -70,7 +70,7 @@ Summary format:
 | ui | PASS | – |
 
 ### Blocking
-- `demo-site/app.js:42` (code): … → change …
+- `src/app/page.tsx:42` (code): … → change …
 
 ### Advisory
 - …

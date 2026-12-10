@@ -11,8 +11,11 @@ Delivery through GitHub: see `docs/WORKFLOW.md`. `/ship` runs it end to end:
   → /feature → /opening-a-pr → /babysit → /shipping → /deploy
 ```
 
-Install the skill set for every repo with `scripts/install.sh`, then run
-`ship-init` once in each repo; per-repo config lives in `docs/agents/ship.md`.
+Install the skill set into any other repo with
+`npx github:ngoluuduythai/ai-software-factory` (`bin/cli.mjs`); per-repo config
+lives in `docs/agents/ship.md`. Skills under `.claude/skills/` (except
+`factory`) and helpers under `.claude/ship/` are what it ships: keep them free
+of anything specific to this repo (`tests/test_cli.py` checks).
 
 Commits and PR titles are Conventional Commits, checked by commitlint
 (`commitlint.config.mjs`; hook in `.githooks/`). Production deploys go through

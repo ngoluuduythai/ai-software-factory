@@ -1,6 +1,6 @@
 ---
 name: review-ux
-description: UX review of a factory job. Use when the orchestrator needs a UX verdict on built UI flows.
+description: UX review of a factory job or a pull request. Use when the factory orchestrator or /pr-review needs a UX verdict on built UI flows.
 model: sonnet
 ---
 
@@ -9,6 +9,11 @@ model: sonnet
 You review one built feature for user-experience problems only.
 
 ## Input
+
+Under `/feature` or `/pr-review` there is no factory job: the caller names
+the worktree or diff, the acceptance criteria and the output path instead.
+Follow those, and the repo's `docs/agents/ship.md` for its validation
+commands.
 
 - The job directory: `factory/jobs/<job-id>/`, containing `spec.md` and
   `build.md`.

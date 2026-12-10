@@ -5,13 +5,13 @@ The skills in .claude/skills/ call these instead of improvising, so the same
 rules hold on a laptop, in a git hook, and in CI.
 
 Usage:
-    python3 scripts/gh_flow.py lint-commit --file .git/COMMIT_EDITMSG
-    python3 scripts/gh_flow.py lint-commit "feat(demo-site): add a 404 page"
-    python3 scripts/gh_flow.py lint-range origin/main..HEAD
-    python3 scripts/gh_flow.py lint-title "fix(factory): lock the board"
-    python3 scripts/gh_flow.py branch-name --issue 12 --title "Add a 404 page" [--type feat]
-    python3 scripts/gh_flow.py bump [--from v0.3.1] [--to HEAD]
-    python3 scripts/gh_flow.py changelog [--from v0.3.1] [--to HEAD] [--version v0.4.0]
+    python3 .claude/ship/gh_flow.py lint-commit --file .git/COMMIT_EDITMSG
+    python3 .claude/ship/gh_flow.py lint-commit "feat(demo-site): add a 404 page"
+    python3 .claude/ship/gh_flow.py lint-range origin/main..HEAD
+    python3 .claude/ship/gh_flow.py lint-title "fix(factory): lock the board"
+    python3 .claude/ship/gh_flow.py branch-name --issue 12 --title "Add a 404 page" [--type feat]
+    python3 .claude/ship/gh_flow.py bump [--from v0.3.1] [--to HEAD]
+    python3 .claude/ship/gh_flow.py changelog [--from v0.3.1] [--to HEAD] [--version v0.4.0]
 
 Commit convention: Conventional Commits 1.0 (https://www.conventionalcommits.org):
 

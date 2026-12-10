@@ -1,16 +1,15 @@
 #!/bin/sh
 # Reject commit messages that are not Conventional Commits.
 # Enable once per clone:  git config core.hooksPath .githooks
-# Uses commitlint (commitlint.config.mjs) when Node is installed; otherwise the
-# stdlib fallback gh_flow.py, which applies the same rules. gh_flow.py comes from
-# this repo's scripts/ or from the user-level install (~/.claude/ship/scripts).
+# Uses commitlint (commitlint.config.mjs) when Node and that config are present;
+# otherwise .claude/ship/gh_flow.py, which applies the same rules offline.
 ROOT="$(git rev-parse --show-toplevel)"
 if [ -z "$FACTORY_NO_NPX" ] && command -v npx >/dev/null 2>&1 && [ -f "$ROOT/commitlint.config.mjs" ]; then
   cd "$ROOT" && exec npx --yes -p @commitlint/cli@21.2.4 -p @commitlint/config-conventional@21.2.4 \
     commitlint --edit "$1"
 fi
-for GH_FLOW in "$ROOT/scripts/gh_flow.py" "${CLAUDE_HOME:-$HOME/.claude}/ship/scripts/gh_flow.py"; do
-  [ -f "$GH_FLOW" ] && exec python3 "$GH_FLOW" lint-commit --file "$1"
-done
-echo "commit-msg: no commitlint config and no gh_flow.py found; skipping the Conventional Commits check" >&2
+if [ -f "$ROOT/.claude/ship/gh_flow.py" ] && command -v python3 >/dev/null 2>&1; then
+  exec python3 "$ROOT/.claude/ship/gh_flow.py" lint-commit --file "$1"
+fi
+echo "commit-msg: neither commitlint nor .claude/ship/gh_flow.py is available; skipping the check" >&2
 exit 0

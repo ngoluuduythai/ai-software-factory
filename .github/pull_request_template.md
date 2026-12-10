@@ -17,7 +17,7 @@ Closes #
 - [ ] `python3 -m pytest tests -q`
 - [ ] `python3 scripts/validate_site.py demo-site`
 - [ ] `python3 scripts/smoke_test.py --serve demo-site`
-- [ ] Commits and title pass `scripts/gh_flow.py` lint
+- [ ] Commits and title pass `.claude/ship/gh_flow.py` lint
 
 ## Risk
 

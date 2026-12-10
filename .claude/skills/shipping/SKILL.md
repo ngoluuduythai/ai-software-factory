@@ -20,8 +20,8 @@ task:
 
 > Verify PR #<pr> at head `<sha>`. Check it out (`gh pr checkout <pr>`). Run
 > `/pr-review <pr>` (security, code, UX, UI reviewers + every acceptance
-> criterion with evidence) and `/test <pr>` (suite, validator, smoke test,
-> browser on the changed surface, base against head). Post one PR comment:
+> criterion with evidence) and `/test <pr>` (validation commands, browser on
+> the changed surface, base against head). Post one PR comment:
 > first line `<!-- ship-verdict sha=<full head sha> -->`, then
 > `**Verdict: PASS**`, `**Verdict: PASS+NOTES**` or `**Verdict: FAIL**`, then
 > the evidence. Do not push, fix or merge anything.
@@ -39,14 +39,14 @@ stack of one.
 ## 3. Check the verdict still describes the code
 
 ```bash
-python3 scripts/pr_status.py <pr>     # must say [ready], verdict on the current head
+python3 .claude/ship/pr_status.py <pr>     # must say [ready], verdict on the current head
 ```
 
 If the verdict was posted for an older head, compare the patches:
 
 ```bash
-python3 scripts/pr_status.py patch-id origin/main <verdict-sha>
-python3 scripts/pr_status.py patch-id origin/main <head-sha>
+python3 .claude/ship/pr_status.py patch-id origin/main <verdict-sha>
+python3 .claude/ship/pr_status.py patch-id origin/main <head-sha>
 ```
 
 Equal patch-ids: the verdict stands (a rebase moved it, nothing changed).
@@ -81,8 +81,9 @@ Stop at the ceiling: extending the run needs new verdicts.
 
 ## 7. Hand off to deploy
 
-Merging to `main` starts the Deploy workflow, which waits for approval on the
-`github-pages` environment. Continue with `/deploy`.
+Merging to `main` starts whatever deploys this repo ("Production" in
+`docs/agents/ship.md`). Continue with `/deploy`; with Kind `none` it only
+closes the loop on the ticket.
 
 **Reply:** the verified run and its ceiling, each PR's verdict and who
 produced it, what landed and how you confirmed it, and what the next gap

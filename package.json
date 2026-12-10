@@ -1,0 +1,27 @@
+{
+  "name": "ai-software-factory",
+  "version": "1.0.0",
+  "description": "One command to add the /ship skill set (spec → tickets → PR → review → merge → deploy) for Claude Code to any repo.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "ai-software-factory": "bin/cli.mjs"
+  },
+  "files": [
+    "bin/",
+    ".claude/skills/",
+    "!.claude/skills/factory/",
+    ".claude/agents/",
+    ".claude/ship/",
+    "docs/agents/issue-tracker.md",
+    "docs/agents/triage-labels.md",
+    "docs/agents/domain.md",
+    ".githooks/commit-msg",
+    ".github/workflows/release.yml"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": "github:ngoluuduythai/ai-software-factory"
+}

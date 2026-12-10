@@ -397,7 +397,7 @@ const PARTS = [
     gateShort: "Stops at “ready”: never merges",
     what: "Drive a PR to “ready to merge” and then STOP. Claude declares a mode on its first line: `drive` (loop until ready), `threads-only` (touch only review threads), `check` (one status pass and a report).",
     steps: [
-      "Run `scripts/pr_status.py`. It returns exactly one state, checked in this order.",
+      "Run `.claude/ship/pr_status.py`. It returns exactly one state, checked in this order.",
       "`conflict`: report which branch needs a rebase onto which base, then stop. No rebasing by itself.",
       "`threads`: check each comment against the code. Fix the real ones, dismiss the noise with evidence. Push first, then reply citing the commit.",
       "`ci-failing`: read the logs; a flake gets one re-run; only commit fixes for failures the diff caused.",
@@ -473,17 +473,17 @@ const PARTS = [
     solo: "`/deploy` to follow one deployment, or say “roll back”.",
     avoid: ["Do not approve a deployment yourself.", "Do not edit the environment's protection rules to get a deploy through.", "Do not delete tags, releases or deployments to “undo” something."] },
 
-  { id: "install", phase: "infra", cmd: "scripts/install.sh", name: "Install once, every repo", src: "repo",
-    what: "One command installs the whole skill set into `~/.claude`, so `/ship` and every step skill work in any repo you open. `ship-init` then prepares each repo.",
+  { id: "install", phase: "infra", cmd: "npx github:ngoluuduythai/ai-software-factory", name: "One command, any repo", src: "repo",
+    what: "Run inside any git repo: it copies the skill set into that repo's `.claude/` and writes `docs/agents/ship.md` from what it detects, so `/ship` works there right away.",
     steps: [
-      "`install.sh` copies 17 skills, 7 subagents and the helper scripts into `~/.claude`. A file of yours at the same path is moved to `~/.claude/ship/backup/` first.",
-      "Run it again to update. `--dry-run` shows what would change; `--uninstall` removes exactly what it installed.",
-      "`ship-init` (run once per repo as `~/.claude/ship/bin/ship-init`) creates the GitHub labels, `docs/agents/*` (including `ship.md` with the repo's validation commands, escalation list and production environment), the `## Agent skills` block in `CLAUDE.md` or `AGENTS.md`, the commitlint config and the commit hook.",
-      "`ship-init` never overwrites a file and never commits. `--with-release` also adds the semver release workflow.",
-      "Not installed globally, because they belong to one repo: `/factory`, the CI and deploy workflows, branch protection and the production environment.",
+      "Copies 17 skills to `.claude/skills/`, the builder and 4 reviewers to `.claude/agents/`, and the helpers to `.claude/ship/`. A skill of yours with the same name is kept unless you pass `--force`.",
+      "Detects the stack and writes `docs/agents/ship.md`: setup (`npm ci`…), validation (lint, typecheck, test, build), preview (`npm run dev` and its URL), escalation, and production (`none`, a platform such as Vercel, or a deploy workflow).",
+      "Adds the `## Agent skills` block to `CLAUDE.md` or `AGENTS.md`, and the GitHub labels when `gh` is logged in.",
+      "Never overwrites a config file and never commits. Run it again to update; `--dry-run` previews; `uninstall` removes what it installed. `--hooks` and `--release` are opt-ins.",
+      "Not installed, because they belong to one repo: `/factory`, CI, branch protection and environments.",
     ],
-    inp: "A machine with git, gh and Python 3.10+.", out: "The skills available in every repo; each repo configured by `ship-init`.", gate: "",
-    kind: "script", enf: "Covered by tests against a throwaway CLAUDE_HOME and git repo. Not yet verified: Claude Code loading the installed skills from a real `~/.claude`.",
+    inp: "A git repo, Node 18+. For `/ship` afterwards: gh (logged in) and Python 3.10+.", out: "`/ship` ready in that repo, for everyone who opens it.", gate: "",
+    kind: "script", enf: "Covered by tests/test_cli.py against throwaway repos (Next.js, Vite, Python, Go, static, Pages).",
     solo: "", avoid: [] },
 
   { id: "ci", phase: "infra", cmd: "ci.yml", name: "CI", src: "repo",
@@ -658,11 +658,11 @@ const LABELS = {
 };
 
 const SETUP = {
-  install: "curl -fsSL https://raw.githubusercontent.com/ngoluuduythai/ai-software-factory/main/scripts/install.sh | bash\n# restart Claude Code, then once in each repo:\ncd your-repo && ~/.claude/ship/bin/ship-init",
+  install: "cd your-repo\nnpx github:ngoluuduythai/ai-software-factory\n# then in Claude Code: /ship <what you want built>",
   once: "git clone https://github.com/ngoluuduythai/ai-software-factory\ncd ai-software-factory\ngh auth login\nscripts/setup-github.sh --dry-run   # see what it would change\nscripts/setup-github.sh --protect   # labels, squash-only, Pages, environment, protect main, hook",
   action: "claude setup-token\ngh secret set CLAUDE_CODE_OAUTH_TOKEN",
   factory: "python3 scripts/factory.py new --dry-run \"Add a 404 page\"   # simulated, no tokens\npython3 scripts/factory.py new \"Add a 404 page\"              # for real, via claude -p\npython3 scripts/factory.py status\npython3 scripts/factory.py approve 001\npython3 scripts/factory.py serve   # dashboard: http://localhost:8000/dashboard.html",
-  helpers: "python3 scripts/pr_status.py 42 --watch\npython3 scripts/smoke_test.py --serve demo-site\npython3 -m pytest tests -q",
+  helpers: "python3 .claude/ship/pr_status.py 42 --watch\npython3 scripts/smoke_test.py --serve demo-site\npython3 -m pytest tests -q",
 };
 const CMDS = [
   ["/ship <request>", "Run the whole chain from the start."],
@@ -838,7 +838,7 @@ function renderLabels() {
     </div>
     <h2 class="section-title" style="margin-top:28px">Labels outside the chain</h2>
     <div class="others">${LABELS.others.map(o => `<div class="lbl"><span>${esc(o.n)}</span><small>${fmt(o.d)}</small></div>`).join("")}</div>
-    <p class="note" style="margin-top:12px">Labels are created by <code>scripts/setup-github.sh</code> and <code>ship-init</code> from <code>scripts/labels.txt</code>. Tickets made by <code>/to-spec</code> and <code>/to-tickets</code> start directly at <code>ready-for-agent</code>; <code>/triage</code> is only for issues that arrive raw.</p>`;
+    <p class="note" style="margin-top:12px">Labels are created by <code>scripts/setup-github.sh</code> and the installer from <code>.claude/ship/labels.txt</code>. Tickets made by <code>/to-spec</code> and <code>/to-tickets</code> start directly at <code>ready-for-agent</code>; <code>/triage</code> is only for issues that arrive raw.</p>`;
 }
 
 /* ---------------------------------------------------------------- start */
@@ -848,8 +848,8 @@ function renderStart() {
     <h2 class="section-title">Install & use</h2>
     <p class="sub">The same flow runs three ways: inside Claude Code in a terminal, on GitHub through the Action, or as the local factory loop.</p>
     <div class="blocks">
-      <div class="block"><h3>1. Install once, for every repo</h3>${codeBlock(SETUP.install)}
-        <p class="note">Installs 17 skills, 7 subagents and the helpers into <code>~/.claude</code>. Add <code>--dry-run</code> to preview or <code>--uninstall</code> to remove it; run it again to update. <code>ship-init</code> sets up one repo: labels, <code>docs/agents/*</code>, commitlint and the commit hook. It never overwrites a file and never commits. Needs <code>git</code>, <code>gh</code> and Python 3.10+; Node only for commitlint (without it a Python fallback applies).</p></div>
+      <div class="block"><h3>1. One command in your repo</h3>${codeBlock(SETUP.install)}
+        <p class="note">Copies the skills, subagents and helpers into the repo's <code>.claude/</code> and writes <code>docs/agents/ship.md</code> from what it detects. Run it again to update; <code>--dry-run</code> previews, <code>uninstall</code> removes it. It never overwrites config and never commits. <code>/ship</code> then needs <code>gh</code> and Python 3.10+.</p></div>
       <div class="block"><h3>2. Daily commands (inside Claude Code)</h3><div class="tablewrap"><table class="cmds"><tbody>${CMDS.map(([c, d]) => `<tr><td>${esc(c)}</td><td>${esc(d)}</td></tr>`).join("")}</tbody></table></div></div>
       <div class="block"><h3>3. Configure GitHub (admin, per repo)</h3>${codeBlock(SETUP.once)}
         <p class="note">Creates labels, squash-only merges, Pages, the <code>github-pages</code> environment with you as required reviewer, and branch protection. Required reviewers on environments need a public repo or a paid plan.</p></div>
@@ -861,10 +861,10 @@ function renderStart() {
         <p class="note">The loop: specwriter → builder → validation gate → four reviewers in parallel → approver → merge or hand to a human. It does not need GitHub.</p></div>
       <div class="block"><h3>6. Helper commands</h3>${codeBlock(SETUP.helpers)}</div>
       <div class="block"><h3>7. Using it in another repo</h3>
-        <p>After the install, run <code>ship-init</code> in that repo and open <code>docs/agents/ship.md</code>: it holds the validation commands (detected from <code>package.json</code>, pytest, <code>Makefile</code>, <code>go.mod</code> or <code>Cargo.toml</code>), the escalation list and the production environment.</p>
-        <p>Not installed globally, because they are per-repo choices: <code>/factory</code>, the CI and deploy workflows, branch protection and the production environment. <code>ship-init --with-release</code> adds the release workflow.</p></div>
+        <p>After step 1, open <code>docs/agents/ship.md</code> in that repo: setup, validation, preview, escalation and production, detected from <code>package.json</code>, lockfiles, <code>pyproject.toml</code>, <code>go.mod</code>, <code>Cargo.toml</code>, <code>vercel.json</code>, <code>netlify.toml</code> or a deploy workflow. Fill in the live URL.</p>
+        <p>Not installed, because they are per-repo choices: <code>/factory</code>, CI, branch protection and environments. <code>--release</code> adds the release workflow, <code>--hooks</code> a commit hook.</p></div>
     </div>
-    <p class="warn" style="margin-top:20px">Already run for real on GitHub: CI, commitlint and Release on the first two PRs. Not yet run for real: a live factory job through <code>claude -p</code>, the Pages deploy with its approval step, <code>claude.yml</code> with a token, and Claude Code loading the installed skills from a real <code>~/.claude</code>.</p>`;
+    <p class="warn" style="margin-top:20px">Already run for real on GitHub: CI, commitlint and Release on the first two PRs. Not yet run for real: a live factory job through <code>claude -p</code>, the Pages deploy with its approval step, and <code>claude.yml</code> with a token. The installer was run for real with <code>npx github:…</code> on a fresh Next.js app: detection, validation, preview and a browser check all worked.</p>`;
 }
 
 /* ---------------------------------------------------------------- routing + events */

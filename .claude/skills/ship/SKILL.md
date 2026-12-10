@@ -16,15 +16,15 @@ DEFINE (Matt Pocock's skills)
 
 BUILD (pstack playbooks, per ticket on the frontier)
   /feature           claim, shape, delegate test-first, verify on the real surface   → in-progress
-    ↳ /commit         every commit passes commitlint
+    ↳ /commit         every commit passes the Conventional Commits lint
   /opening-a-pr      ready PR, Conventional title, briefing body, Closes #n
   /babysit drive     conflicts → threads → CI, until merge-ready; never merges
 
 LAND (pstack + GitHub environments)
   /shipping          independent PASS/FAIL verdict, patch-id check, squash-merge bottom-up
                                                                                 [gate: "land it", risk:escalation]
-  /deploy            Deploy workflow → github-pages environment approval → live smoke → release
-                                                                                [gate: environment reviewer]
+  /deploy            the repo's deploy (platform or workflow) → live smoke → close the ticket
+                                                                                [gate: environment reviewer, if any]
 ```
 
 ## Running it
@@ -59,16 +59,18 @@ LAND (pstack + GitHub environments)
      breakdown.
    - `/shipping` lands only on the user's "merge"/"land"/"ship" (or
      `--auto`), and never lands `risk:escalation` without an explicit yes.
-   - Production deploys wait for the `github-pages` environment reviewer. Never
-     approve a pending deployment yourself.
+   - A production deploy that waits for an environment reviewer is the
+     human's to approve. Never approve a pending deployment yourself.
 4. **Stop and hand over** (`ready-for-human` on the ticket, with the reason)
    when: a business decision is open; `/babysit` reports a conflict; a
    verdict is `FAIL` twice in a row; or the live smoke test fails after
    `/deploy` rolled back.
 5. **GitHub is the state.** Labels, issues, PRs, verdict comments and
-   deployments carry it, so any session — or the GitHub Action in
-   `.github/workflows/claude.yml` — can resume.
-6. **Report each step** in one or two lines with its link (issue, PR, run,
+   deployments carry it, so any session can resume.
+6. **This repo's facts live in `docs/agents/ship.md`**: the default branch
+   (where a skill says `main`, use it), setup, validation, preview,
+   escalation and production. The helper scripts are in `.claude/ship/`.
+7. **Report each step** in one or two lines with its link (issue, PR, run,
    deployment, release).
 
 ## Finish
@@ -79,10 +81,13 @@ still waiting on a human.
 
 ## Prerequisites (check once)
 
-- `gh auth status` works and `gh repo view` shows this repo.
-- The labels exist (`gh label list | grep ready-for-agent`) and `docs/agents/`
-  has `ship.md`, `issue-tracker.md`, `triage-labels.md` and `domain.md`.
-  Otherwise this repo has not been set up for `/ship`: run `ship-init`
-  (installed at `~/.claude/ship/bin/ship-init`; in the factory repo itself,
-  `scripts/setup-github.sh`) or ask the user to.
-- `git config core.hooksPath` prints `.githooks` (commitlint on every commit).
+- `gh auth status` works and `gh repo view` shows this repo, and
+  `python3 --version` is 3.10 or newer (the helpers in `.claude/ship/`).
+- `docs/agents/ship.md` exists. Otherwise this repo has not been set up: ask
+  the user to run `npx github:ngoluuduythai/ai-software-factory` in it.
+- The labels exist (`gh label list | grep ready-for-agent`). Otherwise create
+  them, skipping the `claude:` ones:
+  ```bash
+  grep -v '^claude:' .claude/ship/labels.txt | while IFS='|' read -r n c d; do
+    gh label create "$n" --color "$c" --description "$d" --force; done
+  ```
