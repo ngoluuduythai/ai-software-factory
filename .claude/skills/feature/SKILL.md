@@ -23,18 +23,29 @@ Read the parent spec if the ticket says `Part of #<m>`, plus `GLOSSARY.md` and
 the ADRs per `docs/agents/domain.md`. Open by restating the goal and the
 smallest change that meets it.
 
-Work in a worktree off trunk, with nothing unrelated in it:
+Work on a fresh branch off trunk, with nothing unrelated in it. One ticket
+at a time: a branch in this checkout, where dependencies and env files
+already are (`git status` must be clean first; never stash or discard the
+user's changes, ask instead):
 
 ```bash
 git fetch origin main
 BRANCH=$(python3 .claude/ship/gh_flow.py branch-name --issue <n> --title "<title>" --type <feat|fix|...>)
-git worktree add ".worktrees/$BRANCH" -b "$BRANCH" origin/main
+git switch -c "$BRANCH" origin/main
 ```
 
-Then make the worktree runnable: run the **Setup** commands from
-`docs/agents/ship.md` inside it (installing dependencies), and copy the
+Only when tickets run in parallel, give each its own worktree
+(`git worktree add ".worktrees/$BRANCH" -b "$BRANCH" origin/main`), run the
+**Setup** commands from `docs/agents/ship.md` inside it, and copy the
 untracked env files the app needs (`.env`, `.env.local`, …) from the main
-checkout. Never commit them.
+checkout; never commit them. Run validation inside each worktree, and
+`git worktree remove` it once its PR is open: test runners and linters in
+the main checkout can pick up files under `.worktrees/`.
+
+If a Setup command fails for a reason that is not this ticket's (a
+peer-dependency conflict, a missing tool), try the nearest fix (for example
+`npm ci --legacy-peer-deps`), and once it works, correct Setup in
+`docs/agents/ship.md` in its own commit so the next run does not hit it.
 
 ## 1. Trace the affected subsystem
 
@@ -70,7 +81,7 @@ Four todo items. A dimension that does not apply keeps its item with
 Hand the implementation to a `builder` subagent (`.claude/agents/builder.md`),
 one per independent workstream, each with:
 
-- the worktree path and branch, and the files it owns;
+- the checkout or worktree path and the branch, and the files it owns;
 - the data shape and interfaces from step 2;
 - the acceptance criteria it must make true, and the seam to test them at;
 - the rule: **red → green → refactor** with `/tdd`, commit each verified unit

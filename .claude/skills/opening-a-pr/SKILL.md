@@ -1,6 +1,6 @@
 ---
 name: opening-a-pr
-description: Open a ready (non-draft) pull request from a clean worktree branch - small landable commits, a lint-valid Conventional Commit title, and a one-minute briefing body (Why, What changed, Scope, Tradeoffs, Blast Radius, Verification). Use at the end of /feature, or when the user says "open a PR". Ported from pstack's Opening a PR playbook.
+description: Open a ready (non-draft) pull request from a clean branch - small landable commits, a lint-valid Conventional Commit title, and a one-minute briefing body (Why, What changed, Scope, Tradeoffs, Blast Radius, Verification). Use at the end of /feature, or when the user says "open a PR". Ported from pstack's Opening a PR playbook.
 ---
 
 # Opening a PR
@@ -8,7 +8,7 @@ description: Open a ready (non-draft) pull request from a clean worktree branch 
 Adapted from pstack's *Opening a PR* playbook. Invoked at the end of every
 building skill.
 
-1. **Clean branch.** Work from a git worktree off trunk with nothing
+1. **Clean branch.** Work from a branch (or worktree) off trunk with nothing
    unrelated in it. `git status` is clean; the branch is rebased on the
    latest `origin/main` (it is still yours, so rebasing is fine here).
 2. **Small, landable commits.** Every commit passes the Conventional Commits lint and stands on
