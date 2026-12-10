@@ -1,6 +1,6 @@
 ---
 name: opening-a-pr
-description: Open a ready (non-draft) pull request from a clean worktree branch - small landable commits, a commitlint-valid Conventional Commit title, and a one-minute briefing body (Why, What changed, Scope, Tradeoffs, Blast Radius, Verification). Use at the end of /feature, or when the user says "open a PR". Ported from pstack's Opening a PR playbook.
+description: Open a ready (non-draft) pull request from a clean worktree branch - small landable commits, a lint-valid Conventional Commit title, and a one-minute briefing body (Why, What changed, Scope, Tradeoffs, Blast Radius, Verification). Use at the end of /feature, or when the user says "open a PR". Ported from pstack's Opening a PR playbook.
 ---
 
 # Opening a PR
@@ -11,21 +11,20 @@ building skill.
 1. **Clean branch.** Work from a git worktree off trunk with nothing
    unrelated in it. `git status` is clean; the branch is rebased on the
    latest `origin/main` (it is still yours, so rebasing is fine here).
-2. **Small, landable commits.** Every commit passes commitlint and stands on
+2. **Small, landable commits.** Every commit passes the Conventional Commits lint and stands on
    its own:
    ```bash
-   npx --yes -p @commitlint/cli@21.2.4 -p @commitlint/config-conventional@21.2.4 \
-     commitlint --from origin/main --to HEAD
+   python3 .claude/ship/gh_flow.py lint-range origin/main..HEAD
    ```
 3. **Last pass over the diff** (`git diff origin/main...HEAD`): remove debug
    output, commented-out code, stray TODOs, unrelated formatting, and comments
    that narrate what the code plainly does. Run the validation commands again
    if you changed anything.
 4. **Title:** `type(scope): subject`, naming a real symbol when one carries
-   the change (`fix(factory): lock save_job against parallel writers`). It
+   the change (`fix(quiz): keep the score in saveProgress across reloads`). It
    becomes the squash commit, so lint it:
    ```bash
-   echo "<title>" | npx --yes -p @commitlint/cli@21.2.4 -p @commitlint/config-conventional@21.2.4 commitlint
+   python3 .claude/ship/gh_flow.py lint-title "<title>"
    ```
 5. **Body:** a one-minute briefing under 40 lines, with these `##` headings in
    order, dropping empty ones:

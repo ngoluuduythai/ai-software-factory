@@ -8,7 +8,7 @@ description: Drive an open pull request to merge-ready - in a declared mode, cle
 **You own the merge frontier. Declare a mode, clear one PR at a time, stop where the human's call begins.**
 
 Adapted from pstack's *Babysit* playbook. Its watcher is ported as
-`scripts/pr_status.py`.
+`.claude/ship/pr_status.py`.
 
 ## Mode — declare it in your first line, before any poll
 
@@ -19,8 +19,8 @@ Adapted from pstack's *Babysit* playbook. Its watcher is ported as
 ## The loop
 
 ```bash
-python3 scripts/pr_status.py <pr>            # check mode: one pass
-python3 scripts/pr_status.py <pr> --watch    # drive mode: waits while CI is pending
+python3 .claude/ship/pr_status.py <pr>            # check mode: one pass
+python3 .claude/ship/pr_status.py <pr> --watch    # drive mode: waits while CI is pending
 ```
 
 It answers with exactly one state, in this order, and you act on that one:

@@ -1,104 +1,118 @@
 ---
 name: deploy
-description: Take merged code to production through the github-pages GitHub Actions environment - watch the Deploy run, hand the approval to a human reviewer, smoke-test the live site, confirm the release, close the loop on the ticket, and roll back from the environment's deployment history when production breaks. Use after /shipping, or when the user says "deploy", "is it live", "roll back".
+description: Take merged code to production the way this repo deploys (a platform like Vercel or Netlify, or a GitHub Actions deploy workflow) - find the deploy of the merge commit, hand any environment approval to a human, smoke-test the live site, close the loop on the ticket, and roll back when production breaks. Use after /shipping, or when the user says "deploy", "is it live", "roll back".
 ---
 
 # Deploy
 
-Production is a **GitHub Actions environment**. In this repo it is
-`github-pages`, deployed by `.github/workflows/deploy.yml`. Another repo names
-its own environment and workflow under "Production" in `docs/agents/ship.md`;
-if it has none, there is nothing to deploy: stop after `/shipping` and say so.
-Every deploy is a deployment in that environment, and (in this repo)
-`scripts/setup-github.sh` configures it so that:
+How this repo reaches production is under **Production** in
+`docs/agents/ship.md`. Its `Kind` picks the path:
 
-- only `main` may deploy to it (deployment branch policy);
-- every deploy **waits for a required reviewer** to approve it;
-- its history (`gh api repos/{owner}/{repo}/deployments?environment=github-pages`)
-  says exactly which commit is live, which is what rollback uses.
+| Kind | Who deploys | What you do |
+|---|---|---|
+| `none` | nothing | Skip to step 5: close the loop, say nothing deploys. |
+| `platform` | Vercel, Netlify, Render, … on every push to the default branch | Find its deploy of the merge commit, then verify. |
+| `workflow` | a GitHub Actions workflow (`Workflow:`), maybe gated by an environment (`Environment:`) | Find the run, hand over the approval, then verify. |
 
-You never approve a deployment. The environment gate is the human's; that is
+If the section is missing, look for a deploy workflow in
+`.github/workflows/` or a platform file (`vercel.json`, `netlify.toml`, …),
+say what you found, and offer to record it in `docs/agents/ship.md`.
+
+You never approve a deployment. An environment gate is the human's; that is
 the point of it.
 
-## 1. Find the run
+## 1. Find the deploy of the merge commit
+
+`SHA` is the squash commit `/shipping` read back.
+
+**`platform`**: the platform reports back to GitHub on the commit:
 
 ```bash
-gh run list --workflow deploy.yml --branch main --limit 3 \
-  --json databaseId,headSha,status,conclusion,createdAt
+gh api "repos/{owner}/{repo}/deployments?sha=$SHA" -q '.[] | {id, environment, created_at}'
+gh api "repos/{owner}/{repo}/deployments/<id>/statuses" -q '.[0] | {state, environment_url, log_url}'
+gh api "repos/{owner}/{repo}/commits/$SHA/status" -q '.statuses[] | {context, state, target_url}'
 ```
 
-Pick the run for the merge commit (`headSha`). A merge that did not touch
-`demo-site/` does not deploy; skip to step 5.
+Wait (re-check every 30 seconds, at most 15 minutes) for the production
+deployment to reach `success`. `failure` or `error`: read its log URL,
+report it, and treat it as a broken deploy (Rollback below). Nothing after
+15 minutes: say so and give the user the platform's dashboard as the place
+to look.
 
-## 2. Hand over the approval
+**`workflow`**:
 
-When the run shows `waiting`, tell the user exactly this and wait:
+```bash
+gh run list --workflow <workflow> --branch <default branch> --limit 3 \
+  --json databaseId,headSha,status,conclusion,url
+```
+
+Pick the run whose `headSha` is the merge commit. When it shows `waiting`,
+tell the user exactly this and wait:
 
 > Production deploy of `<short sha>` (`<PR title>`) is waiting for your
-> approval: `<run url>` → **Review deployments** → `github-pages` → Approve.
+> approval: `<run url>` → **Review deployments** → `<environment>` → Approve.
 
-Then watch it: `gh run watch <run-id> --exit-status`. If the reviewer
-rejects it, report that and stop: nothing is live, nothing to roll back.
+Then `gh run watch <run-id> --exit-status`. If the reviewer rejects it,
+report that and stop: nothing is live, nothing to roll back.
 
-## 3. Verify production
+## 2. Verify production
 
-The workflow's `smoke` job already tested the live URL. Check it yourself too:
+Use the **Live URL** from `docs/agents/ship.md` (or the `environment_url` of
+the deployment):
 
 ```bash
-URL=$(gh api repos/{owner}/{repo}/pages -q .html_url)
-python3 scripts/smoke_test.py "$URL" --retries 6 --delay 10 [--expect-404-page]
+for i in 1 2 3 4 5 6; do code=$(curl -fsS -o /dev/null -w '%{http_code}' "$URL") && [ "$code" = 200 ] && break; sleep 10; done; echo "$code"
 ```
 
-Then open the changed page at the live URL in a browser and check the
-acceptance criteria that are visible there.
+Run the repo's own **Smoke test** if it names one. Then open the changed
+page at the live URL in a browser (Playwright, desktop and phone width) and
+check the acceptance criteria that are visible there.
 
-## 4. The deployment record
+## 3. The deployment record
+
+For `workflow` with an environment:
 
 ```bash
-gh api "repos/{owner}/{repo}/deployments?environment=github-pages&per_page=1" \
-  -q '.[0] | {sha, created_at, id}'
+gh api "repos/{owner}/{repo}/deployments?environment=<environment>&per_page=1" -q '.[0] | {sha, created_at, id}'
 ```
 
 The newest deployment's `sha` must be the merge commit.
 
-## 5. Release
+## 4. Release (only if the repo has one)
 
-`.github/workflows/release.yml` tags a semver release from the Conventional
-Commits since the last `v*` tag on every push to `main`:
+If `.github/workflows/release.yml` exists, it tags a semver release from the
+Conventional Commits on every push to the default branch:
+`gh release view --json tagName,url,publishedAt`. Only `feat`, `fix`,
+`perf`, `revert` and breaking changes make a release.
 
-```bash
-gh release view --json tagName,url,publishedAt
-```
-
-Only `feat`, `fix`, `perf`, `revert` and breaking changes make a release; a
-docs- or chore-only merge makes none.
-
-## 6. Close the loop
+## 5. Close the loop
 
 The ticket closed itself through `Closes #<n>`; check it did, remove
 `in-progress`, and comment where it is live:
 
 ```bash
 gh issue edit <n> --remove-label in-progress
-gh issue comment <n> --body "Live at <url> in <version> (deployment of <short sha>)."
+gh issue comment <n> --body "Live at <url> (deploy of <short sha>)."
 ```
 
-## Rollback — when the live check fails
+With Kind `none`, comment "Merged in <short sha>; this repo has no deploy."
 
-1. **Restore production first.** Find the last deployment before the bad one
-   whose run succeeded, and redeploy its commit (the run itself runs on
-   `main`, so the branch policy allows it; it still waits for approval):
-   ```bash
-   gh api "repos/{owner}/{repo}/deployments?environment=github-pages&per_page=10" -q '.[] | {id, sha, created_at}'
-   gh workflow run deploy.yml -f ref=<good sha>
-   ```
-   Ask the reviewer to approve it, watch it, smoke-test the live site.
-2. **Then fix `main`.** Open a revert PR for the squash commit (`git revert
-   <sha>` on a `revert/<pr>` branch, title `revert: <original subject>`) and
-   take it through `/opening-a-pr`, `/babysit` and `/shipping`.
+## Rollback: when the live check fails
+
+1. **Restore production first.**
+   - `platform`: the platform's own rollback (Vercel "Instant Rollback",
+     Netlify "Publish deploy" on the previous one) is a dashboard action for
+     the user: tell them which deploy was the last good one. Meanwhile do 2.
+   - `workflow`: find the last good deployment and redeploy its commit if
+     the workflow accepts a ref (`gh workflow run <workflow> -f ref=<good sha>`);
+     it still waits for the approval.
+2. **Then fix the default branch.** Open a revert PR for the squash commit
+   (`git revert <sha>` on a `revert/<pr>` branch, title
+   `revert: <original subject>`) and take it through `/opening-a-pr`,
+   `/babysit` and `/shipping`. On a platform, merging it redeploys.
 3. Reopen the ticket, label it `ready-for-human`, and report what broke,
-   which deployment you rolled back to, and the revert PR.
+   what you rolled back to, and the revert PR.
 
-Never force-push `main`, never delete tags, releases or deployments to
-"undo", and never edit the environment's protection rules to get a deploy
-through.
+Never force-push the default branch, never delete tags, releases or
+deployments to "undo", and never edit an environment's protection rules to
+get a deploy through.

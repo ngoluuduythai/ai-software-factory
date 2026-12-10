@@ -7,7 +7,7 @@ description: Build one ready-for-agent ticket as its owner - trace the subsystem
 
 **You own the design. Plan, review, verify. Delegate implementation. Stay in the lead.**
 
-Adapted from pstack's *Feature* playbook (`.claude/skills/_upstream/README.md`).
+Adapted from pstack's *Feature* playbook (`.claude/ship/upstream/README.md`).
 
 ## 0. Claim the ticket
 
@@ -27,10 +27,14 @@ Work in a worktree off trunk, with nothing unrelated in it:
 
 ```bash
 git fetch origin main
-BRANCH=$(python3 scripts/gh_flow.py branch-name --issue <n> --title "<title>" --type <feat|fix|...>)
+BRANCH=$(python3 .claude/ship/gh_flow.py branch-name --issue <n> --title "<title>" --type <feat|fix|...>)
 git worktree add ".worktrees/$BRANCH" -b "$BRANCH" origin/main
-git -C ".worktrees/$BRANCH" config core.hooksPath .githooks   # commitlint on every commit
 ```
+
+Then make the worktree runnable: run the **Setup** commands from
+`docs/agents/ship.md` inside it (installing dependencies), and copy the
+untracked env files the app needs (`.env`, `.env.local`, …) from the main
+checkout. Never commit them.
 
 ## 1. Trace the affected subsystem
 
@@ -87,11 +91,10 @@ Run the repo's **validation commands**, listed in `docs/agents/ship.md`
 under "Validation". If that file or section is missing, take them from what CI
 runs (`.github/workflows/*.yml`), `package.json` scripts, a `Makefile` or the
 README, say which you chose, and offer to record them in `docs/agents/ship.md`.
-(In this repo: `python3 -m pytest tests -q`, `python3 scripts/validate_site.py
-demo-site`, `python3 scripts/smoke_test.py --serve demo-site`.)
 
-For anything a user sees, drive it in a browser (Playwright, desktop and
-phone width) and look at it. Inconclusive or wrong-surface evidence is not a
+For anything a user sees, start the app with the **Preview** command from
+`docs/agents/ship.md`, drive it in a browser (Playwright, desktop and phone
+width) and look at it. Inconclusive or wrong-surface evidence is not a
 pass: say so. Every acceptance criterion gets its evidence; keep the list,
 it goes in the PR body.
 

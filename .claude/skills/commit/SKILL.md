@@ -5,10 +5,9 @@ description: Commit staged or working changes as small, lint-checked Conventiona
 
 # Commit by convention
 
-Format (Conventional Commits 1.0), enforced by **commitlint** with
-`commitlint.config.mjs` — in the `.githooks/commit-msg` hook and in CI.
-Rules on top of `@commitlint/config-conventional`: header ≤ 72 characters,
-lowercase scope, imperative subject ("add", not "added"/"adding").
+Format (Conventional Commits 1.0), checked by `.claude/ship/gh_flow.py`
+(the same rules as commitlint's `config-conventional`, plus: header ≤ 72
+characters, lowercase scope, imperative subject: "add", not "added"/"adding").
 
 ```
 <type>(<scope>)<!>: <subject>
@@ -43,9 +42,10 @@ BREAKING CHANGE: <what breaks and how to migrate>   (only with `!`)
    | `chore` | maintenance that fits nothing above |
    | `revert` | reverting an earlier commit |
 
-4. **Choose the scope:** the area changed, lowercase — in this repo
-   `demo-site`, `factory`, `dashboard`, `skills`, `agents`, `ci`, `deploy`,
-   `docs`, `tests`. Omit it when the change is repo-wide.
+4. **Choose the scope:** the area changed, lowercase, one word: a feature,
+   package or top-level folder (`auth`, `lessons`, `api`, `ci`). Match the
+   scopes already in `git log --oneline -30`. Omit it when the change is
+   repo-wide.
 5. **Write the subject:** imperative, lowercase start, no period, header ≤ 72
    characters: `add a 404 page`, not `Added 404 page.`
 6. **Write the body** when the why is not obvious from the subject: the
@@ -55,13 +55,11 @@ BREAKING CHANGE: <what breaks and how to migrate>   (only with `!`)
    `BREAKING CHANGE:` whenever the header has `!`.
 8. **Lint, then commit** with the message in a file:
    ```bash
-   npx --yes -p @commitlint/cli@21.2.4 -p @commitlint/config-conventional@21.2.4 \
-     commitlint --edit .ship/commit-msg.txt
+   python3 .claude/ship/gh_flow.py lint-commit --file .ship/commit-msg.txt
    git commit -F .ship/commit-msg.txt
    ```
-   Without Node, `python3 scripts/gh_flow.py lint-commit --file .ship/commit-msg.txt`
-   applies the same rules. Fix every lint error and lint again. Never bypass the hook with
-   `--no-verify`.
+   Fix every lint error and lint again. If the repo has a commit hook
+   (commitlint, husky), it runs too: never bypass it with `--no-verify`.
 9. **Never commit** secrets, credentials, `.env` files, large binaries, or
    generated output. If one is staged, unstage it and tell the user.
 
@@ -71,7 +69,7 @@ the very end of the message, after the issue footer.
 ## Examples
 
 ```
-feat(demo-site): add a 404 page
+feat(site): add a 404 page
 
 Visitors who follow a stale link got the host's bare error page with no way
 back. The page uses root-absolute links so it works at any missing URL.
@@ -80,10 +78,10 @@ Refs #12
 ```
 
 ```
-fix(factory): stop next from blocking on the backlog checkbox
+fix(lessons): keep the quiz score when the page reloads
 
-`next` ticks a tracked file, so the clean-tree check failed on every
-second run. The factory's own files no longer count as dirty.
+The score lived only in component state, so a reload reset it to zero.
+It is now saved per lesson in localStorage and read back on mount.
 
 Refs #7
 ```

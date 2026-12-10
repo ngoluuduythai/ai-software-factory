@@ -1,7 +1,7 @@
 # Triage Labels
 
 The skills speak in terms of five canonical triage roles. This file maps those
-roles to the label strings in this repo (created by `scripts/setup-github.sh`).
+roles to the label strings in this repo.
 
 | Label in mattpocock/skills | Label in our tracker | Meaning                                  |
 | -------------------------- | -------------------- | ---------------------------------------- |
@@ -11,7 +11,7 @@ roles to the label strings in this repo (created by `scripts/setup-github.sh`).
 | `ready-for-human`          | `ready-for-human`    | Requires human implementation            |
 | `wontfix`                  | `wontfix`            | Will not be actioned                     |
 
-Created by `scripts/setup-github.sh` and `ship-init` from `scripts/labels.txt`.
+Created from `.claude/ship/labels.txt` by the installer (or by `/ship` when they are missing).
 
 Category roles use GitHub's default labels: `bug` and `enhancement`.
 
